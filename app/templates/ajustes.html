@@ -40,7 +40,7 @@ elegí una plantilla sin variables; si tiene variables, Meta rechaza el envío.<
 
   <h2 class="mb-2 text-base font-semibold">Confirmación de reserva (T-48h)</h2>
   <label class="mb-3 flex flex-col gap-1 text-sm text-muted">Hora de envío
-    <input type="time" name="hora_confirmacion" required data-hora24
+    <input type="time" name="hora_confirmacion" required
       class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-fg focus:outline-2 focus:-outline-offset-1 focus:outline-brand"
       value="{{ values.hora_confirmacion if values.hora_confirmacion is defined else config.hora_confirmacion }}">
     {% if errors.hora_confirmacion %}<span class="rounded-lg bg-danger-surface px-3 py-1.5 text-sm text-danger-text">{{ errors.hora_confirmacion }}</span>{% endif %}
@@ -56,7 +56,7 @@ elegí una plantilla sin variables; si tiene variables, Meta rechaza el envío.<
 
   <h2 class="mb-2 text-base font-semibold">Confirmación de invitados (mismo día)</h2>
   <label class="mb-3 flex flex-col gap-1 text-sm text-muted">Hora de envío
-    <input type="time" name="hora_invitados" required data-hora24
+    <input type="time" name="hora_invitados" required
       class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-fg focus:outline-2 focus:-outline-offset-1 focus:outline-brand"
       value="{{ values.hora_invitados if values.hora_invitados is defined else config.hora_invitados }}">
     {% if errors.hora_invitados %}<span class="rounded-lg bg-danger-surface px-3 py-1.5 text-sm text-danger-text">{{ errors.hora_invitados }}</span>{% endif %}
