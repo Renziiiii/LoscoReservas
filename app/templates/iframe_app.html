@@ -185,8 +185,10 @@
           <input id="f-fecha" name="fecha" type="date" required>
         </div>
         <div>
-          <label for="f-hora">Hora</label>
-          <input id="f-hora" name="hora" type="time" required>
+          <!-- sin for=: el input real queda oculto (lo reemplaza hora24.js)
+          y cada select del control lleva su propio aria-label. -->
+          <label>Hora</label>
+          <input id="f-hora" name="hora" type="time" required data-hora24>
         </div>
         <div>
           <label for="f-personas">Personas</label>
@@ -214,6 +216,10 @@
 
     <div id="contenido"></div>
   </div>
+  <!-- Hora en 24 hs (00-23 / 00-59): el picker nativo sigue el locale
+  del navegador y no se puede fijar. Debe cargarse antes del script de
+  abajo, que arma el formulario. -->
+  <script src="/static/hora24.js"></script>
   <script>
     // Chatwoot Dashboard Apps deliver the conversation/contact context as a
     // window message. Per the official docs the payload arrives as a JSON
@@ -277,6 +283,9 @@
     function modoCrear() {
       const form = document.getElementById("form-reserva");
       form.reset();
+      // Hora de arranque del turno noche, igual que el panel del SPA. Vacía
+      // al resetear, porque el input oculto no tiene default en el HTML.
+      Hora24.set(document.getElementById("f-hora"), "21:00");
       form.classList.remove("editando");
       document.getElementById("f-nombre").value = contactName;
       document.getElementById("f-telefono").value = contactPhone;
@@ -298,7 +307,8 @@
       document.getElementById("f-nombre").value = reserva.nombre;
       document.getElementById("f-telefono").value = reserva.telefono;
       document.getElementById("f-fecha").value = reserva.fecha;
-      document.getElementById("f-hora").value = reserva.hora;
+      // Hora24.set escribe el valor y sincroniza los dos selects del control.
+      Hora24.set(document.getElementById("f-hora"), reserva.hora);
       document.getElementById("f-personas").value = String(reserva.personas);
       document.getElementById("f-estado").value = reserva.estado;
       document.getElementById("f-detalles").value = reserva.detalles || "";

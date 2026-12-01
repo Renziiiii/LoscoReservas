@@ -20,6 +20,7 @@
   import esLocale from "fullcalendar/locales/es";
   import type { Calendar, CalendarOptions } from "fullcalendar";
   import FullCalendarHost from "./FullCalendarHost.svelte";
+  import Hora24 from "./Hora24.svelte";
   import InputTelefono from "./InputTelefono.svelte";
   import {
     estadoOcupacion,
@@ -576,15 +577,14 @@
             required
           />
         </label>
-        <label class="flex flex-col gap-0.5">
+        <!-- div (no label): el control tiene DOS selects y cada uno lleva su
+        propio aria-label; un <label> que envuelve ambos rotula sólo al primero. -->
+        <div class="flex flex-col gap-0.5">
           <span class="text-muted">Hora</span>
-          <input
-            class="rounded border border-line-strong bg-surface text-fg px-2 py-1"
-            type="time"
-            bind:value={draft.hora}
-            required
-          />
-        </label>
+          <!-- 24 hs siempre: el picker nativo toma el formato del locale
+          del navegador (AM/PM en en-US) y no se puede fijar. -->
+          <Hora24 bind:value={draft.hora} />
+        </div>
         <label class="flex flex-col gap-0.5">
           <span class="text-muted">Personas</span>
           <input

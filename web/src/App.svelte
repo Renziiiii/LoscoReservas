@@ -11,6 +11,7 @@
   } from "./lib/reservas";
   import CalendarioReservas from "./lib/CalendarioReservas.svelte";
   import { autoGrow } from "./lib/autoGrow";
+  import Hora24 from "./lib/Hora24.svelte";
   import InputTelefono from "./lib/InputTelefono.svelte";
   // Look vanilla de FullCalendar (como los demos): theme forma + paleta blue.
   // Estos imports van DESPUÉS de app.css (ver app.css: cascade a propósito).
@@ -356,10 +357,15 @@ los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
             <span class="text-muted">Fecha</span>
             <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="date" bind:value={draft.fecha} required />
           </label>
-          <label class="flex flex-col gap-1">
+          <!-- div (no label): el control tiene DOS selects y cada uno lleva
+          su propio aria-label; un <label> que envuelve ambos rotula sólo al
+          primero. -->
+          <div class="flex flex-col gap-1">
             <span class="text-muted">Hora</span>
-            <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="time" bind:value={draft.hora} required />
-          </label>
+            <!-- 24 hs siempre: el picker nativo toma el formato del locale
+            del navegador (AM/PM en en-US) y no se puede fijar. -->
+            <Hora24 bind:value={draft.hora} />
+          </div>
           <label class="flex flex-col gap-1">
             <span class="text-muted">Personas</span>
             <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="number" min="1" max="200" bind:value={draft.personas} required />

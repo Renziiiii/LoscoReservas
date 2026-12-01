@@ -20,7 +20,7 @@
     <label class="flex flex-col gap-1 text-sm text-muted">Fecha* <input type="date" name="fecha"
       class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-fg focus:outline-2 focus:-outline-offset-1 focus:outline-brand"
       value="{{ values.fecha or (reserva.fecha if reserva else '') }}" required></label>
-    <label class="flex flex-col gap-1 text-sm text-muted">Hora* <input type="time" name="hora"
+    <label class="flex flex-col gap-1 text-sm text-muted">Hora* <input type="time" name="hora" data-hora24
       class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-fg focus:outline-2 focus:-outline-offset-1 focus:outline-brand"
       value="{{ values.hora if values else (reserva.hora.strftime('%H:%M') if reserva else '') }}" required></label>
     <label class="flex flex-col gap-1 text-sm text-muted">Personas* <input type="number" name="personas" min="1" max="200"
