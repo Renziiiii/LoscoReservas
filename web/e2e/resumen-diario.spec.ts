@@ -209,8 +209,12 @@ test.describe("Resumen Diario", () => {
     // Los sectores sin gente (y "Sin asignar") siguen en la leyenda (T4).
     await expect(page.getByText("Sin asignar: 28")).toBeVisible();
 
-    // La fila de la cancelada sigue en la lista (atenuada), fuera del aforo.
+    // La fila de la cancelada sigue en la lista (atenuada), fuera del aforo
+    // y sin acción de llegada: un grupo cancelado no puede llegar.
     await expect(page.getByText("Camila Torres")).toBeVisible();
+    await expect(
+      page.locator("li", { hasText: "Camila Torres" }).getByRole("button", { name: "Marcar llegada" }),
+    ).toHaveCount(0);
 
     // Fila del día: hora, nombre y ubicación del sector (artboard).
     await expect(page.getByText("Julian Suarez")).toBeVisible();
@@ -263,6 +267,15 @@ test.describe("Resumen Diario", () => {
     await page.getByLabel("Buscar reserva").fill("jose");
     await expect(page.getByTestId("contador-visible")).toHaveText("1 visible");
     await expect(page.getByText("José Ibáñez")).toBeVisible();
+
+    // Buscar por seña: el placeholder la promete, y se acepta el monto
+    // crudo ("300000") y el formateado ("$300.000").
+    await page.getByLabel("Buscar reserva").fill("300000");
+    await expect(page.getByTestId("contador-visible")).toHaveText("1 visible");
+    await expect(page.getByText("Rocio Carrizo")).toBeVisible();
+    await page.getByLabel("Buscar reserva").fill("$447.042");
+    await expect(page.getByTestId("contador-visible")).toHaveText("1 visible");
+    await expect(page.getByText("Julian Suarez")).toBeVisible();
 
     // Buscar por nota (ubicación): "jardin" encuentra la reserva del patio.
     await page.getByLabel("Buscar reserva").fill("jardin");

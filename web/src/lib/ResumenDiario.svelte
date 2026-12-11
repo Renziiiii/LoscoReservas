@@ -175,6 +175,10 @@
           r.motivo ?? "",
           r.detalles ?? "",
           r.ubicacion ? (nombresUbicacion.get(r.ubicacion) ?? r.ubicacion) : "",
+          // El placeholder promete "seña": se busca tanto el monto crudo
+          // como el formateado ("447042" y "$447.042").
+          r.sena_abonada != null ? String(r.sena_abonada) : "",
+          r.sena_abonada != null ? formatoARS(r.sena_abonada) : "",
         ];
         return campos.some((c) => normalizar(c).includes(q));
       })
@@ -408,7 +412,9 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
               {/if}
             </span>
           </span>
-          {#if estadoLlegada}
+          <!-- Una reserva cancelada no puede llegar: marcaría el estado de
+          llegada sobre un grupo que no viene (y volvería al conteo). -->
+          {#if estadoLlegada && r.estado !== CANCELADA}
             <span class="flex w-52 shrink-0 items-center justify-end px-4">
               {#if llega(r)}
                 <button type="button" disabled class="rounded border border-brand-soft bg-brand-soft px-2.5 py-1 text-[10px] font-medium text-brand-text">Llegó</button>

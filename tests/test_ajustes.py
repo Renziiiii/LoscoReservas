@@ -1258,6 +1258,15 @@ def test_api_ajustes_put_acepta_aforo_numerico(client):
     assert response.json()["aforo"] == 140
 
 
+@pytest.mark.parametrize("limite", [1, 5000, "1", " 5000 "])
+def test_api_ajustes_put_acepta_los_bordes_del_aforo(client, limite):
+    """Los dos extremos del rango son válidos (el aforo real de un salón
+    chico o de un patio grande)."""
+    response = client.put("/api/ajustes", json={**PUT_BASE, "aforo": limite})
+    assert response.status_code == 200
+    assert client.get("/api/ajustes").json()["aforo"] == int(str(limite).strip())
+
+
 @pytest.mark.parametrize("malo", ["0", "-5", "abc", "1.5", "", 5001, 0])
 def test_api_ajustes_put_rechaza_aforo_invalido_sin_persistir(client, malo):
     response = client.put("/api/ajustes", json={**PUT_BASE, "aforo": malo})
