@@ -121,3 +121,24 @@ test("dashboard: el drawer abre con los detalles completos, sin scroll interno",
   const { alto } = await medidas();
   expect(alto).toBeGreaterThan(40); // más de una línea: el texto se ve entero
 });
+
+test("dashboard: Detalles / Notas Operativas crece al escribir", async ({ page }) => {
+  // El campo de notas del boceto arranca con 3 renglones y se expande con el
+  // contenido: acá se pina el rótulo exacto y que el alto crezca al tipear.
+  await mockDashboardApi(page);
+  await page.goto("/static/calendar/index.html");
+  await page.getByText("Ana Ruiz").first().click();
+
+  const area = page.getByLabel("Detalles / Notas Operativas");
+  await expect(area).toBeVisible();
+  const alto = () => area.evaluate((el: HTMLTextAreaElement) => el.clientHeight);
+  const inicial = await alto();
+
+  await area.click();
+  // Seis renglones: con 3 de base el crecimiento es inequívoco (+60 px aprox).
+  await area.pressSequentially(
+    "lluvia: planta alta\ncumple de 15\ntorta propia\nsin parlante\nllega 21:30\nmesa junto a ventana",
+  );
+
+  await expect.poll(alto).toBeGreaterThan(inicial + 40);
+});

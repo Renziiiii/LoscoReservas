@@ -523,13 +523,13 @@ transform y fuera del árbol de accesibilidad. -->
           />
         </label>
         <label class="col-span-2 flex flex-col gap-1">
-          <span class="text-muted">Detalles</span>
+          <span class="text-muted">Detalles / Notas Operativas</span>
           <!-- Descripción libre: textarea con alto automático (envuelve
           el texto y crece con el contenido). maxlength = límite real
           del backend (app/schemas.py). -->
           <textarea
             class="rounded border border-line-strong bg-surface text-fg px-2 py-1 resize-none"
-            rows="1"
+            rows="3"
             maxlength="2000"
             bind:value={draft.detalles}
             use:autoGrow={draft.detalles}

@@ -767,7 +767,7 @@ fondo y el botón Cerrar. -->
           />
         </label>
         <label class="col-span-2 flex flex-col gap-0.5">
-          <span class="text-muted">Detalles</span>
+          <span class="text-muted">Detalles / Notas Operativas</span>
           <!-- Descripción libre: textarea con alto automático (envuelve el
           texto y crece con el contenido). maxlength = límite del backend.
           El valor viaja como PARÁMETRO de la acción (use:autoGrow={…}): el
@@ -775,7 +775,7 @@ fondo y el botón Cerrar. -->
           recalcula al abrir una reserva — la nota queda en una línea. -->
           <textarea
             class="rounded border border-line-strong bg-surface text-fg px-2 py-1 resize-none"
-            rows="1"
+            rows="3"
             maxlength="2000"
             bind:value={draft.detalles}
             use:autoGrow={draft.detalles}
