@@ -436,3 +436,48 @@ def test_migracion_sobre_base_vieja(tmp_path):
     nombres = [row[1] for row in sqlite3.connect(db).execute("PRAGMA table_info(reservas)")]
     assert nombres.count("sector") == 1
     assert nombres.count("ubicacion") == 1
+
+
+# --- S7: renombrar no puede duplicar un nombre visible ----------------
+# `Sector.nombre` es UNIQUE en el modelo: sin este guard, el rename
+# explotaba con IntegrityError (500) en vez de un 409 legible. El slug no
+# cambia al renombrar, así que la unicidad del nombre es la única regla.
+
+
+def test_patch_sector_a_un_nombre_existente_409_y_no_cambia(client):
+    client.post("/api/sectores", json={"nombre": "Terraza"})
+    client.post("/api/sectores", json={"nombre": "Planta"})
+
+    response = client.patch("/api/sectores/planta", json={"nombre": "Terraza"})
+
+    assert response.status_code == 409
+    nombres = [s["nombre"] for s in client.get("/api/sectores").json()]
+    assert nombres == ["Terraza", "Planta"]
+
+
+def test_patch_ubicacion_a_un_nombre_del_mismo_sector_409_y_no_cambia(client):
+    client.post("/api/sectores", json={"nombre": "Terraza"})
+    client.post("/api/sectores/terraza/ubicaciones", json={"nombre": "Mesa 1"})
+    client.post("/api/sectores/terraza/ubicaciones", json={"nombre": "Mesa 2"})
+
+    response = client.patch(
+        "/api/sectores/terraza/ubicaciones/mesa-2", json={"nombre": "Mesa 1"}
+    )
+
+    assert response.status_code == 409
+    sector = client.get("/api/sectores").json()[0]
+    assert [u["nombre"] for u in sector["ubicaciones"]] == ["Mesa 1", "Mesa 2"]
+
+
+def test_patch_ubicacion_al_mismo_nombre_de_otro_sector_es_valido(client):
+    client.post("/api/sectores", json={"nombre": "Terraza"})
+    client.post("/api/sectores", json={"nombre": "Planta"})
+    client.post("/api/sectores/terraza/ubicaciones", json={"nombre": "Mesa 1"})
+    client.post("/api/sectores/planta/ubicaciones", json={"nombre": "Mesa 2"})
+
+    response = client.patch(
+        "/api/sectores/planta/ubicaciones/mesa-2", json={"nombre": "Mesa 1"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["nombre"] == "Mesa 1"

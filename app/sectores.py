@@ -213,7 +213,17 @@ def editar_sector(slug: str, payload: dict, session: Session = Depends(get_sessi
             detail="el slug no se puede cambiar (es el valor almacenado de las reservas)",
         )
     if "nombre" in payload:
-        sector.nombre = _campo_nombre_saneado(payload["nombre"], "sector")
+        nombre = _campo_nombre_saneado(payload["nombre"], "sector")
+        # S7: `Sector.nombre` es UNIQUE — renombrar a un nombre ya usado
+        # tiene que ser un 409 legible, no un IntegrityError (500).
+        repetido = session.scalar(
+            select(Sector).where(Sector.nombre == nombre, Sector.slug != slug)
+        )
+        if repetido is not None:
+            raise HTTPException(
+                status_code=409, detail=f"ya existe un sector llamado {nombre!r}"
+            )
+        sector.nombre = nombre
     if "orden" in payload:
         sector.orden = int(payload["orden"] or 0)
     session.commit()
@@ -310,7 +320,25 @@ def editar_ubicacion(
             detail="el slug no se puede cambiar (es el valor almacenado de las reservas)",
         )
     if "nombre" in payload:
-        ubicacion.nombre = _campo_nombre_saneado(payload["nombre"], "ubicación")
+        nombre = _campo_nombre_saneado(payload["nombre"], "ubicación")
+        # Misma regla dentro del sector: dos filas visibles con el mismo
+        # nombre no se pueden distinguir en el select.
+        repetida = session.scalar(
+            select(Ubicacion).where(
+                Ubicacion.sector_slug == sector_slug,
+                Ubicacion.nombre == nombre,
+                Ubicacion.slug != slug,
+            )
+        )
+        if repetida is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"ya existe una ubicación llamada {nombre!r} en el sector "
+                    f"{sector_slug!r}"
+                ),
+            )
+        ubicacion.nombre = nombre
     if "orden" in payload:
         ubicacion.orden = int(payload["orden"] or 0)
     session.commit()
