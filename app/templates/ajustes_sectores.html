@@ -41,7 +41,7 @@ para borrar usá el botón Eliminar de cada tarjeta.</p>
           value="{{ ubicacion.nombre }}">
       </label>
       <button class="self-end inline-flex cursor-pointer items-center rounded-lg border border-line-strong bg-surface px-3.5 py-1.5 font-medium text-danger hover:bg-surface-hover" type="submit"
-        formaction="/ajustes/sectores/{{ sector.slug }}/ubicaciones/{{ ubicacion.slug }}/eliminar" formmethod="post"
+        form="eliminar-ubicacion-{{ ubicacion.id }}"
         onclick="return confirm('¿Eliminar la ubicación {{ ubicacion.nombre }}?')">Eliminar</button>
     </div>
     {% endfor %}
@@ -55,7 +55,7 @@ para borrar usá el botón Eliminar de cada tarjeta.</p>
       <span></span>
     </div>
     <button class="mt-3 inline-flex cursor-pointer items-center rounded-lg border border-line-strong bg-surface px-3.5 py-1.5 font-medium text-danger hover:bg-surface-hover" type="submit"
-      formaction="/ajustes/sectores/{{ sector.slug }}/eliminar" formmethod="post"
+      form="eliminar-sector-{{ sector.id }}"
       onclick="return confirm('¿Eliminar el sector {{ sector.nombre }}?')">Eliminar</button>
   </fieldset>
   {% endfor %}
@@ -71,6 +71,21 @@ para borrar usá el botón Eliminar de cada tarjeta.</p>
 
   <button class="inline-flex cursor-pointer items-center rounded-lg bg-brand px-3.5 py-1.5 font-medium text-on-brand hover:bg-brand-hover" type="submit">Guardar</button>
 </form>
+
+{# Cada Eliminar se asocia a su propio <form> vacío con el atributo `form`
+   del botón. Con `formaction` dentro del form principal, Enter en cualquier
+   input hacía implicit submission con el PRIMER submit (Eliminar) y pedía
+   confirmación para borrar: escribir una ubicación nueva y apretar Enter
+   abría el cartel de borrado. Así el único submit del form principal es
+   Guardar y Enter guarda. #}
+{% for sector in sectores %}
+<form id="eliminar-sector-{{ sector.id }}" method="post"
+  action="/ajustes/sectores/{{ sector.slug }}/eliminar"></form>
+{% for ubicacion in por_sector.get(sector.slug, []) %}
+<form id="eliminar-ubicacion-{{ ubicacion.id }}" method="post"
+  action="/ajustes/sectores/{{ sector.slug }}/ubicaciones/{{ ubicacion.slug }}/eliminar"></form>
+{% endfor %}
+{% endfor %}
   </div>
 </div>
 {% endblock %}

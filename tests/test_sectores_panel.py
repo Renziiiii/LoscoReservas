@@ -67,8 +67,11 @@ def test_pagina_200_con_sector_y_ubicaciones(client):
     assert "Terraza" in html
     assert "Mesa 1" in html
     assert html.count('action="/ajustes/sectores/guardar"') == 1
-    assert 'formaction="/ajustes/sectores/terraza/eliminar"' in html
-    assert 'formaction="/ajustes/sectores/terraza/ubicaciones/mesa-1/eliminar"' in html
+    # Cada Eliminar pertenece a su propio form (no al de guardado): ver
+    # test_enter_guarda_y_no_dispara_eliminar para el porqué.
+    assert 'action="/ajustes/sectores/terraza/eliminar"' in html
+    assert 'action="/ajustes/sectores/terraza/ubicaciones/mesa-1/eliminar"' in html
+    assert 'form="eliminar-sector-' in html
     assert 'name="nuevo_sector"' in html
 
 
@@ -225,3 +228,31 @@ def test_borrado_ubicacion_en_uso_banner_y_fila_intacta(client):
     assert "Mesa 1" in pagina.text
     body = client.get("/api/sectores").json()
     assert [u["slug"] for u in body[0]["ubicaciones"]] == ["mesa-1"]
+
+
+# --- Enter no puede borrar (bug reportado por el usuario, 2026-12-10) ---
+# Enter en un input hace *implicit submission* con el PRIMER submit del
+# form. Si los botones Eliminar son submit del form principal con
+# `formaction`, escribir una ubicación nueva y apretar Enter pedía
+# confirmación para borrar el sector. Regla: el único submit del form
+# principal es Guardar; cada Eliminar va en su propio <form> vacío y se
+# asocia con el atributo `form` del botón.
+
+
+def test_enter_guarda_y_no_dispara_eliminar(client):
+    _crear_sector(client, "Terraza")
+    _crear_ubicacion(client, "terraza", "Mesa 1")
+    _crear_sector(client, "Planta Alta")
+
+    html = client.get("/ajustes/sectores").text
+    principal = html.split('action="/ajustes/sectores/guardar"', 1)[1].split("</form>", 1)[0]
+
+    # Nada dentro del form de guardado puede redirigir el submit.
+    assert "formaction=" not in principal
+    assert "formmethod=" not in principal
+    # Cada Eliminar declara a qué form pertenece (los vacíos de más abajo).
+    assert 'form="eliminar-sector-' in principal
+    assert 'form="eliminar-ubicacion-' in principal
+    # Y esos forms existen, apuntando a los endpoints de borrado.
+    assert 'id="eliminar-sector-' in html
+    assert "/eliminar" in html
