@@ -21,6 +21,7 @@ from app.dash import api_router as dash_api_router, public_router as dash_public
 from app.estados import asegurar_estados, router as estados_router
 from app.iframe import router as iframe_router
 from app.reservas import router as reservas_router
+from app.sectores import asegurar_columnas_reserva, router as sectores_router
 from app.webhooks import router as webhooks_router
 
 
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _asegurar_columna_etiqueta(engine)
         _asegurar_columna_tag_disparadora(engine)
         _asegurar_columna_horas_sin_interaccion(engine)
+        asegurar_columnas_reserva(engine)
         asegurar_estados(engine, settings)
         from app.estados import backfill_colores
         backfill_colores(engine)
@@ -83,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dash_api_router)
     app.include_router(iframe_router)
     app.include_router(estados_router, dependencies=[Depends(get_current_user)])
+    app.include_router(sectores_router, dependencies=[Depends(get_current_user)])
     app.include_router(webhooks_router)
     app.include_router(reservas_router, dependencies=[Depends(get_current_user)])
 

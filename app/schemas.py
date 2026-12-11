@@ -37,6 +37,10 @@ class ReservaBase(BaseModel):
     hora: time
     personas: int = Field(ge=1, le=200)
     estado: Estado = "pendiente"
+    # S1 (sector-ubicacion): optional slugs validated against the configured
+    # tables by app/sectores.py — a legacy POST without them stays valid (S6).
+    sector: str | None = Field(default=None, max_length=60)
+    ubicacion: str | None = Field(default=None, max_length=60)
     detalles: str | None = Field(default=None, max_length=2000)
     enviar_recordatorio: bool = True
 
@@ -82,6 +86,8 @@ class ReservaUpdate(BaseModel):
     hora: time | None = None
     personas: int | None = Field(default=None, ge=1, le=200)
     estado: Estado | None = None
+    sector: str | None = Field(default=None, max_length=60)
+    ubicacion: str | None = Field(default=None, max_length=60)
     detalles: str | None = Field(default=None, max_length=2000)
     enviar_recordatorio: bool | None = None
 

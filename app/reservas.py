@@ -10,6 +10,7 @@ from app.etiquetas import sincronizar_estado_reserva
 from app.estados import estado_valido, mapa_etiquetas
 from app.models import Reserva
 from app.schemas import ReservaOut, ReservaCreate, ReservaUpdate
+from app.sectores import ubicacion_pertenece_al_sector, validar_par_sector_ubicacion
 
 router = APIRouter(prefix="/api/reservas", tags=["reservas"])
 
@@ -27,10 +28,16 @@ def create_reserva(
 ):
     """Crea una reserva nueva. El teléfono se normaliza a dígitos con '+' inicial.
     El estado se valida contra la tabla configurada (S3, tags-estados-sync).
-    tags-panel-v2 S5: se persiste el slug VALIDADO (con el fallback del
-    default cuando `pendiente` fue eliminada), no el valor crudo."""
+    El par sector/ubicación se valida contra las tablas configuradas (S1/S7,
+    sector-ubicacion): vacío → None, desconocido → 422. Sin los campos el
+    POST sigue dando 201 (S6)."""
+    sector, ubicacion = validar_par_sector_ubicacion(
+        session, payload.sector, payload.ubicacion
+    )
     reserva = Reserva(**{**payload.model_dump(),
-                         "estado": estado_valido(session, payload.estado)})
+                         "estado": estado_valido(session, payload.estado),
+                         "sector": sector,
+                         "ubicacion": ubicacion})
     session.add(reserva)
     session.commit()
     session.refresh(reserva)
@@ -86,6 +93,27 @@ def update_reserva(
     changes = payload.model_dump(exclude_unset=True)
     if "estado" in changes:
         estado_valido(session, changes["estado"])
+    if "sector" in changes or "ubicacion" in changes:
+        if "sector" in changes and "ubicacion" not in changes:
+            # Solo cambia el sector: una ubicación guardada que ya no
+            # corresponde al sector nuevo se limpia (S7).
+            sector_nuevo, _ = validar_par_sector_ubicacion(session, changes["sector"], None)
+            changes["sector"] = sector_nuevo
+            if reserva.ubicacion and not ubicacion_pertenece_al_sector(
+                session, sector_nuevo, reserva.ubicacion
+            ):
+                changes["ubicacion"] = None
+        else:
+            # Par completo (o solo la ubicación, contra el sector guardado).
+            sector = changes.get("sector", reserva.sector)
+            ubicacion = changes.get("ubicacion", reserva.ubicacion)
+            sector_val, ubicacion_val = validar_par_sector_ubicacion(
+                session, sector, ubicacion
+            )
+            if "sector" in changes:
+                changes["sector"] = sector_val
+            if "ubicacion" in changes:
+                changes["ubicacion"] = ubicacion_val
     for field, value in changes.items():
         setattr(reserva, field, value)
     session.commit()
