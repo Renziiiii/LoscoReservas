@@ -26,7 +26,15 @@ from app.config import Settings
 from app.db import get_session
 from app.etiquetas import migrar_etiqueta, sincronizar_estado_reserva
 from app.estados import color_desde_paleta, estado_valido, mapa_etiquetas, normalizar_color
-from app.models import EstadoReserva, Reserva
+from app.models import EstadoReserva, Reserva, Sector, Ubicacion
+from app.sectores import (
+    crear_sector,
+    crear_ubicacion,
+    editar_sector,
+    editar_ubicacion,
+    eliminar_sector,
+    eliminar_ubicacion,
+)
 from app.schemas import ReservaCreate
 from app.scheduler import parse_hora, reprogramar
 
@@ -633,6 +641,127 @@ def _slug_de(nombre: str) -> str:
     import re as _re
 
     return _re.sub(r"\s+", "-", (nombre or "").strip().lower()) or "estado"
+
+
+# --- sección Sectores / ubicaciones (T2, sector-ubicacion S2) ---
+
+
+def _redirect_sectores(error: str | None = None) -> RedirectResponse:
+    """Mismo patrón que _redirect_tags: los guards devuelven a la página con
+    banner de error. El texto viaja urlencodeado (tiene espacios/acentos)."""
+    from urllib.parse import quote
+
+    query = f"?error={quote(error)}" if error else ""
+    return RedirectResponse(f"/ajustes/sectores{query}", status_code=303)
+
+
+def _detalle_error(exc: HTTPException) -> str:
+    detail = exc.detail
+    return detail if isinstance(detail, str) else "No se pudo completar la operación."
+
+
+@router.get("/ajustes/sectores")
+def ajustes_sectores_page(
+    request: Request,
+    error: str | None = None,
+    session: Session = Depends(get_session),
+):
+    """T2 (S2): panel de sectores y ubicaciones, server-rendered desde la DB
+    (la página NO consulta /api/sectores por JS)."""
+    sectores = list(session.scalars(select(Sector).order_by(Sector.orden, Sector.id)))
+    por_sector: dict[str, list[Ubicacion]] = {}
+    for ubicacion in session.scalars(
+        select(Ubicacion).order_by(Ubicacion.orden, Ubicacion.id)
+    ):
+        por_sector.setdefault(ubicacion.sector_slug, []).append(ubicacion)
+    return templates.TemplateResponse(
+        request,
+        "ajustes_sectores.html",
+        {"sectores": sectores, "por_sector": por_sector, "error": error},
+    )
+
+
+@router.post("/ajustes/sectores/guardar")
+async def ajustes_sectores_guardar(
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """UN solo botón Guardar persiste renombres + altas. La validación y los
+    guards NO se duplican: se llaman las funciones del API en app/sectores.py
+    (mismas 422/409) y una HTTPException vuelve a la página como banner.
+
+    Campos del form: `sector_nombre_{id}` / `ubicacion_nombre_{id}` para las
+    filas existentes (clave por id: el slug de ubicación no es único global),
+    `nuevo_sector` para altas de sector y las listas paralelas
+    `nueva_ubicacion_sector` + `nueva_ubicacion_nombre` para altas de
+    ubicación dentro de su sector. Filas nuevas vacías se ignoran."""
+    form = await request.form()
+    try:
+        for key in form.keys():
+            if key.startswith("sector_nombre_"):
+                try:
+                    sector_id = int(key[len("sector_nombre_"):])
+                except ValueError:
+                    continue
+                sector = session.get(Sector, sector_id)
+                if sector is not None:
+                    editar_sector(
+                        sector.slug, {"nombre": str(form.get(key) or "")}, session
+                    )
+            elif key.startswith("ubicacion_nombre_"):
+                try:
+                    ubicacion_id = int(key[len("ubicacion_nombre_"):])
+                except ValueError:
+                    continue
+                ubicacion = session.get(Ubicacion, ubicacion_id)
+                if ubicacion is not None:
+                    editar_ubicacion(
+                        ubicacion.sector_slug,
+                        ubicacion.slug,
+                        {"nombre": str(form.get(key) or "")},
+                        session,
+                    )
+        for nombre in form.getlist("nuevo_sector"):
+            nombre = str(nombre).strip()
+            if nombre:
+                crear_sector({"nombre": nombre}, session)
+        sectores_nuevos = form.getlist("nueva_ubicacion_sector")
+        for i, nombre in enumerate(form.getlist("nueva_ubicacion_nombre")):
+            nombre = str(nombre).strip()
+            if not nombre:
+                continue
+            sector_slug = str(sectores_nuevos[i]) if i < len(sectores_nuevos) else ""
+            crear_ubicacion(sector_slug, {"nombre": nombre}, session)
+    except HTTPException as exc:
+        return _redirect_sectores(error=_detalle_error(exc))
+    return _redirect_sectores()
+
+
+@router.post("/ajustes/sectores/{slug}/eliminar")
+def ajustes_sectores_eliminar(
+    slug: str,
+    session: Session = Depends(get_session),
+):
+    """Borrado de sector reusando el guard del API: 409 por reservas o
+    ubicaciones en uso → banner de error, sin borrar nada."""
+    try:
+        eliminar_sector(slug, session)
+    except HTTPException as exc:
+        return _redirect_sectores(error=_detalle_error(exc))
+    return _redirect_sectores()
+
+
+@router.post("/ajustes/sectores/{sector}/ubicaciones/{slug}/eliminar")
+def ajustes_sectores_eliminar_ubicacion(
+    sector: str,
+    slug: str,
+    session: Session = Depends(get_session),
+):
+    try:
+        eliminar_ubicacion(sector, slug, session)
+    except HTTPException as exc:
+        return _redirect_sectores(error=_detalle_error(exc))
+    return _redirect_sectores()
 
 
 @router.post("/ajustes/migrar-etiqueta")
