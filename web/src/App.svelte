@@ -2,12 +2,16 @@
   import { onDestroy, onMount } from "svelte";
   import {
     cargarEstados,
+    cargarSectores,
     ESTADOS,
     estiloEstado,
     nombreDeEstado,
     nombresDeEstados,
+    sectoresConfigurados,
+    ubicacionesDeSector,
     type Estado,
     type Reserva,
+    type SectorConfig,
   } from "./lib/reservas";
   import CalendarioReservas from "./lib/CalendarioReservas.svelte";
   import { autoGrow } from "./lib/autoGrow";
@@ -23,6 +27,9 @@
   /** Estados para la leyenda: el fallback base hasta que cargue la lista
    * configurable del backend (T5). */
   let leyenda = $state<Estado[]>(ESTADOS);
+  /** T3: sectores configurables (con sus ubicaciones) para los selects
+   * del drawer; queda vacío si el backend no carga la lista. */
+  let sectores = $state<SectorConfig[]>([]);
   let seleccionada = $state<Reserva | null>(null);
   /** "editar" con la reserva clickeada, "crear" con fecha/hora precargadas. */
   let modo = $state<"editar" | "crear" | null>(null);
@@ -41,6 +48,10 @@
     hora: "",
     personas: 2,
     estado: "pendiente" as Estado,
+    /** T3: slugs de sector/ubicación, "" = sin asignar (al backend viaja
+     * `null`, nunca "", para que guarde NULL — ver guardar()). */
+    sector: "",
+    ubicacion: "",
     detalles: "",
     enviar_recordatorio: true,
   });
@@ -107,6 +118,9 @@
       hora: hhmm(r.hora),
       personas: r.personas,
       estado: r.estado,
+      // El backend guarda NULL cuando no hay: en el draft, "" = sin asignar.
+      sector: r.sector ?? "",
+      ubicacion: r.ubicacion ?? "",
       detalles: r.detalles ?? "",
       enviar_recordatorio: r.enviar_recordatorio ?? true,
     };
@@ -132,6 +146,8 @@
       hora: "21:00",
       personas: 2,
       estado: "pendiente",
+      sector: "",
+      ubicacion: "",
       detalles: "",
       enviar_recordatorio: true,
     };
@@ -165,6 +181,14 @@
     }
   }
 
+  /** T3: al cambiar el sector, una ubicación que ya no pertenece al
+   * nuevo sector se limpia ("Sin asignar"). */
+  function elegirSector(slug: string) {
+    draft.sector = slug;
+    const vigente = ubicacionesDeSector(slug).some((u) => u.slug === draft.ubicacion);
+    if (draft.ubicacion && !vigente) draft.ubicacion = "";
+  }
+
   /** PUT (crear) o PATCH (editar) del borrador — S10, misma UX del iframe
    * pero contra la API autenticada (/api/reservas). */
   async function guardar() {
@@ -182,6 +206,10 @@
         hora: draft.hora,
         personas: draft.personas,
         estado: draft.estado,
+        // "Sin asignar" viaja como `null` (nunca "") para que el backend
+        // guarde NULL y no un slug vacío.
+        sector: draft.sector || null,
+        ubicacion: draft.ubicacion || null,
         detalles: draft.detalles || null,
         enviar_recordatorio: draft.enviar_recordatorio,
       });
@@ -286,6 +314,9 @@
     // T5: la lista configurable de estados alimenta la leyenda y los
     // colores; el fallback base cubre el fallo del fetch.
     if (await cargarEstados("/api/estados")) leyenda = nombresDeEstados();
+    // T3: la lista de sectores alimenta los selects Sector → Ubicación;
+    // si falla el fetch, quedan sólo con "Sin asignar".
+    if (await cargarSectores("/api/sectores")) sectores = sectoresConfigurados();
     await cargarReservas();
     // (2) Polling: todos en la oficina ven cambios sin tocar nada.
     pollTimer = setInterval(cargarReservas, POLL_MS);
@@ -417,6 +448,35 @@ transform y fuera del árbol de accesibilidad. -->
           <select class="rounded border border-line-strong bg-surface text-fg px-2 py-1" bind:value={draft.estado}>
             {#each leyenda as e}
               <option value={e}>{nombreDeEstado(e)}</option>
+            {/each}
+          </select>
+        </label>
+        <!-- T3 (sector-ubicacion): Sector → Ubicación, ambos selects. La
+        ubicación queda deshabilitada sin sector y sus opciones son sólo
+        las del sector elegido (S3). "Sin asignar" = "" en el draft. -->
+        <label class="flex flex-col gap-1">
+          <span class="text-muted">Sector</span>
+          <select
+            class="rounded border border-line-strong bg-surface text-fg px-2 py-1"
+            value={draft.sector}
+            onchange={(e) => elegirSector((e.currentTarget as HTMLSelectElement).value)}
+          >
+            <option value="">Sin asignar</option>
+            {#each sectores as s}
+              <option value={s.slug}>{s.nombre}</option>
+            {/each}
+          </select>
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-muted">Ubicación</span>
+          <select
+            class="rounded border border-line-strong bg-surface text-fg px-2 py-1 disabled:opacity-50"
+            bind:value={draft.ubicacion}
+            disabled={!draft.sector}
+          >
+            <option value="">Sin asignar</option>
+            {#each ubicacionesDeSector(draft.sector) as u}
+              <option value={u.slug}>{u.nombre}</option>
             {/each}
           </select>
         </label>
