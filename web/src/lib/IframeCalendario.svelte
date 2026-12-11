@@ -80,6 +80,11 @@
      * `null`, nunca "", para que guarde NULL — ver guardar()). */
     sector: "",
     ubicacion: "",
+    /** T9 (S9/S10): seña en pesos enteros (null = sin seña) y motivo
+     * como etiqueta rápida; vacíos viajan `null` al backend — ver
+     * guardar() y cargarDraft(). Igual que el drawer (App.svelte). */
+    sena_abonada: null as number | null,
+    motivo: "",
     detalles: "",
     enviar_recordatorio: true,
   });
@@ -108,6 +113,9 @@
       // T4: el backend guarda NULL cuando no hay; en el draft, "" = sin asignar.
       sector: r.sector ?? "",
       ubicacion: r.ubicacion ?? "",
+      // T9: NULL del backend = vacío en el draft.
+      sena_abonada: r.sena_abonada ?? null,
+      motivo: r.motivo ?? "",
       detalles: r.detalles ?? "",
       enviar_recordatorio: r.enviar_recordatorio ?? true,
     };
@@ -136,6 +144,8 @@
       estado: "pendiente",
       sector: "",
       ubicacion: "",
+      sena_abonada: null,
+      motivo: "",
       detalles: "",
       enviar_recordatorio: true,
     };
@@ -268,6 +278,14 @@
         // valida el backend con app/sectores.py (misma que el CRUD).
         sector: draft.sector || null,
         ubicacion: draft.ubicacion || null,
+        // T9 (S9): input numérico vacío → `null` (nunca ""), para que el
+        // backend guarde NULL y no 0 ni string.
+        sena_abonada:
+          typeof draft.sena_abonada === "number" && Number.isFinite(draft.sena_abonada)
+            ? draft.sena_abonada
+            : null,
+        // T9 (S10): motivo vacío → `null`.
+        motivo: draft.motivo || null,
         detalles: draft.detalles || null,
         enviar_recordatorio: draft.enviar_recordatorio,
       });
@@ -722,6 +740,31 @@ fondo y el botón Cerrar. -->
               <option value={u.slug}>{u.nombre}</option>
             {/each}
           </select>
+        </label>
+        <!-- T9 (S9/S10): Seña y Motivo, el par previo a Detalles —
+        conserva el ritmo de pares del grid. Seña: pesos enteros
+        (min 0, step 100), vacío = sin seña (NULL en el backend).
+        Motivo: etiqueta rápida libre, máx 60. Mismos criterios del
+        drawer (App.svelte). -->
+        <label class="flex flex-col gap-0.5">
+          <span class="text-muted">Seña abonada ($)</span>
+          <input
+            class="rounded border border-line-strong bg-surface text-fg px-2 py-1"
+            type="number"
+            min="0"
+            step="100"
+            bind:value={draft.sena_abonada}
+          />
+        </label>
+        <label class="flex flex-col gap-0.5">
+          <span class="text-muted">Motivo</span>
+          <input
+            class="rounded border border-line-strong bg-surface text-fg px-2 py-1"
+            type="text"
+            maxlength="60"
+            bind:value={draft.motivo}
+            placeholder="Ej. Cumple, Despedida, Cena…"
+          />
         </label>
         <label class="col-span-2 flex flex-col gap-0.5">
           <span class="text-muted">Detalles</span>
