@@ -4,7 +4,6 @@
     cargarEstados,
     cargarSectores,
     ESTADOS,
-    estiloEstado,
     nombreDeEstado,
     nombresDeEstados,
     sectoresConfigurados,
@@ -24,9 +23,9 @@
   import "fullcalendar/themes/forma/palettes/blue.css";
 
   let reservas = $state<Reserva[]>([]);
-  let fuente = $state("cargando…");
-  /** Estados para la leyenda: el fallback base hasta que cargue la lista
-   * configurable del backend (T5). */
+  /** Estados configurados: alimentan los chips del Resumen Diario, los
+   * colores del calendario y el select de estado del drawer. El fallback
+   * base cubre hasta que cargue la lista del backend (T5). */
   let leyenda = $state<Estado[]>(ESTADOS);
   /** T3: sectores configurables (con sus ubicaciones) para los selects
    * del drawer; queda vacío si el backend no carga la lista. */
@@ -123,7 +122,6 @@
         if (Array.isArray(data)) {
           reservas = data;
           usandoAPI = true;
-          fuente = data.length > 0 ? `${data.length} reservas` : "0 reservas";
           // Si la reserva editada está abierta en el panel, refrescala.
           if (seleccionada && modo === "editar") {
             const fresca = data.find((r: Reserva) => r.id === seleccionada!.id);
@@ -132,7 +130,7 @@
         }
       }
     } catch {
-      fuente = "sin conexión con la API";
+      // Sin conexión: se conserva lo último cargado (el polling reintenta).
     }
   }
 
@@ -421,7 +419,7 @@
   });
 </script>
 
-<!-- L14: layout de alto fijo — header + leyenda fijos, el resto scrollea
+<!-- L14: layout de alto fijo — header fijo, el resto scrollea
 por dentro de cada columna; nada se sale del viewport. Sin padding ni gap:
 los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
 <div class="flex h-screen flex-col overflow-hidden">
@@ -448,21 +446,7 @@ los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
       >{v.label}</button>
     {/each}
   </nav>
-  <span class="ml-auto text-xs font-medium rounded-full px-2.5 py-1 bg-brand-soft text-brand-text">{fuente}</span>
 </header>
-
-<div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 border-b border-line-weak">
-  {#each leyenda as estado}
-    <span class="inline-flex items-center gap-1.5 text-xs text-muted">
-      <i class="w-3 h-3 rounded-sm inline-block" style="background: {estiloEstado(estado).bg}"></i>{estiloEstado(estado).label}
-    </span>
-  {/each}
-  <!-- El panel ya no ocupa una columna: la ayuda va acá, junto a la
-  leyenda (a la derecha la taparía el drawer abierto). -->
-  <span class="ml-1 text-xs text-faint italic">
-    Click en un evento para editarlo · click en un día para crear una reserva.
-  </span>
-</div>
 
 <main class="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
   {#if vista === "resumen"}
