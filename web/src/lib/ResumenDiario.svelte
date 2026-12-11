@@ -139,6 +139,75 @@
 
   /** null = "Todas"; un slug = sólo ese estado. */
   let filtroEstado = $state<string | null>(null);
+
+  // --- barra propia de la tira de chips ---
+  // Los scrollbars nativos son overlay en Linux: no ocupan lugar ni se ven
+  // (ni se pueden arrastrar) hasta scrollear. Como las opciones pueden no
+  // entrar, la barra se dibuja acá: pista + thumb arrastrable, siempre
+  // visible cuando hay desborde.
+  let tiraEl = $state<HTMLDivElement | null>(null);
+  let pistaEl = $state<HTMLDivElement | null>(null);
+  let metrica = $state({ izquierda: 0, ancho: 0, visible: 0 });
+
+  function medirTira(): void {
+    if (!tiraEl) return;
+    metrica = {
+      izquierda: tiraEl.scrollLeft,
+      ancho: tiraEl.scrollWidth,
+      visible: tiraEl.clientWidth,
+    };
+  }
+
+  $effect(() => {
+    if (!tiraEl) return;
+    medirTira();
+    const observador = new ResizeObserver(medirTira);
+    observador.observe(tiraEl);
+    return () => observador.disconnect();
+  });
+
+  // Los chips cambian con la lista de estados: re-medir tras el render.
+  $effect(() => {
+    void estados;
+    if (tiraEl) queueMicrotask(medirTira);
+  });
+
+  const hayDesborde = $derived(metrica.ancho > metrica.visible + 1);
+  const anchoThumb = $derived(
+    metrica.ancho > 0 ? (metrica.visible / metrica.ancho) * 100 : 100,
+  );
+  const izqThumb = $derived(
+    hayDesborde && metrica.ancho > metrica.visible
+      ? (metrica.izquierda / (metrica.ancho - metrica.visible)) * (100 - anchoThumb)
+      : 0,
+  );
+
+  /** Arrastre del thumb (y salto seco al clickear la pista). */
+  function arrastrarTira(e: PointerEvent): void {
+    if (!tiraEl || !pistaEl) return;
+    const carril = pistaEl.getBoundingClientRect().width;
+    const thumbPx = (carril * metrica.visible) / metrica.ancho;
+    const viaje = Math.max(1, carril - thumbPx);
+    const recorrido = metrica.ancho - metrica.visible;
+    if ((e.target as HTMLElement).dataset.thumb !== "1") {
+      const x = e.clientX - pistaEl.getBoundingClientRect().left - thumbPx / 2;
+      tiraEl.scrollLeft = Math.min(1, Math.max(0, x / viaje)) * recorrido;
+      medirTira();
+      return;
+    }
+    e.preventDefault();
+    const x0 = e.clientX;
+    const desde = tiraEl.scrollLeft;
+    const alMover = (ev: PointerEvent) => {
+      if (tiraEl) tiraEl.scrollLeft = desde + ((ev.clientX - x0) / viaje) * recorrido;
+    };
+    const alSoltar = () => {
+      window.removeEventListener("pointermove", alMover);
+      window.removeEventListener("pointerup", alSoltar);
+    };
+    window.addEventListener("pointermove", alMover);
+    window.addEventListener("pointerup", alSoltar);
+  }
   /** "" = todos; SECTOR_SIN = sólo sin asignar; un slug = ese sector. */
   let filtroSector = $state("");
   let busqueda = $state("");
@@ -254,27 +323,50 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
         {/if}
       </span>
     </div>
-    <!-- Filtro por estado (chips con el color del tag) -->
-    <div class="mt-auto flex flex-wrap gap-1" role="group" aria-label="Filtrar por estado">
+    <!-- Filtro por estado: tira fija de UNA línea con el mismo tratamiento
+    que el selector de vistas del header. Si los estados no entran, se
+    arrastran con la barra horizontal — nunca se parte en dos renglones. -->
+    <div
+      class="losco-strip mt-auto flex items-center gap-0.5 rounded border border-line bg-surface p-0.5"
+      role="group"
+      aria-label="Filtrar por estado"
+      bind:this={tiraEl}
+      onscroll={medirTira}
+    >
       <button
         type="button"
-        class="rounded border px-2 py-0.5 text-[10px] font-bold {filtroEstado === null
-          ? 'border-brand-soft bg-brand-soft text-brand-text'
-          : 'border-line bg-surface text-muted hover:bg-surface-hover'}"
+        class="rounded px-2.5 py-1 text-[10px] font-bold {filtroEstado === null
+          ? 'bg-brand-soft text-brand-text'
+          : 'text-muted hover:bg-surface-hover hover:text-fg'}"
         onclick={() => (filtroEstado = null)}
       >Todas</button>
       {#each estados as slug (slug)}
         <button
           type="button"
-          class="rounded border px-2 py-0.5 text-[10px] font-medium {filtroEstado === slug
-            ? 'border-brand-soft bg-brand-soft text-brand-text'
-            : 'border-line bg-surface text-muted hover:bg-surface-hover'}"
+          class="rounded px-2.5 py-1 text-[10px] font-medium {filtroEstado === slug
+            ? 'bg-brand-soft text-brand-text'
+            : 'text-muted hover:bg-surface-hover hover:text-fg'}"
           onclick={() => (filtroEstado = filtroEstado === slug ? null : slug)}
         >
           <i class="mr-1 inline-block h-2 w-2 rounded-sm align-middle" style="background: {coloresEstado(slug).bg}"></i>{nombreDeEstado(slug)}
         </button>
       {/each}
     </div>
+    {#if hayDesborde}
+      <div
+        class="losco-barra"
+        role="presentation"
+        data-testid="barra-estados"
+        bind:this={pistaEl}
+        onpointerdown={arrastrarTira}
+      >
+        <div
+          class="losco-barra-thumb"
+          data-thumb="1"
+          style="width: {anchoThumb}%; margin-left: {izqThumb}%"
+        ></div>
+      </div>
+    {/if}
   </section>
 
   <!-- 3 · CANTIDAD DE PERSONAS: total, % del aforo y barra por sector -->
@@ -396,8 +488,15 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
             </span>
             <span class="flex flex-wrap items-center gap-1.5">
               {#if r.sector}
-                <span class="rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] text-muted">
-                  <i class="mr-1 inline-block h-2 w-2 rounded-sm align-middle" style="background: {colores.get(r.sector) ?? COLOR_SIN_ASIGNAR}"></i>{nombreDeSector(r.sector)}{#if r.ubicacion}<span class="text-faint"> › </span><span class="font-medium text-fg">{nombresUbicacion.get(r.ubicacion) ?? r.ubicacion}</span>{/if}
+                <!-- gap real (no un espacio en el texto): el separador
+                quedaba pegado al sector — "Terrazza›Bajo techo". -->
+                <span class="inline-flex items-center gap-1.5 rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] text-muted">
+                  <i class="inline-block h-2 w-2 shrink-0 rounded-sm" style="background: {colores.get(r.sector) ?? COLOR_SIN_ASIGNAR}"></i>
+                  <span>{nombreDeSector(r.sector)}</span>
+                  {#if r.ubicacion}
+                    <span class="text-faint" aria-hidden="true">›</span>
+                    <span class="font-medium text-fg">{nombresUbicacion.get(r.ubicacion) ?? r.ubicacion}</span>
+                  {/if}
                 </span>
               {/if}
               <span class="rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] font-semibold text-fg">{r.personas} pers.</span>

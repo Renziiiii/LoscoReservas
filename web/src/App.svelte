@@ -434,7 +434,7 @@ los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
   <nav
     role="tablist"
     aria-label="Vistas"
-    class="ml-1 flex items-center gap-0.5 rounded border border-line bg-surface p-0.5"
+    class="losco-strip ml-1 flex max-w-full items-center gap-0.5 rounded border border-line bg-surface p-0.5"
   >
     {#each VISTAS as v (v.id)}
       <button

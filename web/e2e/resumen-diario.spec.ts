@@ -239,6 +239,63 @@ test.describe("Resumen Diario", () => {
     await expect(page.getByTestId("contador-visible")).toHaveText("5 visibles");
   });
 
+  test("los chips de estado son una tira fija de una línea con scroll", async ({ page }) => {
+    await mockDashboardApi(page);
+    // Muchos estados: la tira no puede partirse en dos renglones, tiene que
+    // scrollear (el pedido del usuario sobre el artboard: "modal fijo como
+    // el selector de vistas, con barrita si las opciones se salen").
+    await page.route("**/api/estados*", (route) =>
+      route.fulfill({
+        json: [
+          ...ESTADOS,
+          ...Array.from({ length: 6 }, (_, i) => ({
+            nombre: `Estado ${i + 1}`,
+            slug: `estado-${i + 1}`,
+            color: "#0ea5e9",
+            etiqueta_chatwoot: null,
+            envia_recordatorio: false,
+          })),
+        ],
+      }),
+    );
+    await page.goto("/static/calendar/index.html");
+
+    const tira = page.getByRole("group", { name: "Filtrar por estado" });
+    await expect(tira).toBeVisible();
+
+    // Una sola línea: todos los chips comparten la misma coordenada vertical.
+    const chips = tira.getByRole("button");
+    await expect(chips).toHaveCount(1 + ESTADOS.length + 6); // Todas + 10 estados
+    const filas = new Set<number>();
+    for (let i = 0; i < (await chips.count()); i++) {
+      const caja = await chips.nth(i).boundingBox();
+      if (caja) filas.add(Math.round(caja.y));
+    }
+    expect(filas.size).toBe(1);
+
+    // Las opciones que no entran se arrastran con la barrita propia (los
+    // scrollbars nativos son overlay: no se ven ni se pueden agarrar).
+    const recorrido = await tira.evaluate((el) => ({
+      ancho: el.scrollWidth,
+      visible: el.clientWidth,
+    }));
+    expect(recorrido.ancho).toBeGreaterThan(recorrido.visible);
+
+    const barra = page.getByTestId("barra-estados");
+    await expect(barra).toBeVisible();
+    const caja = (await barra.boundingBox())!;
+    const medio = caja.y + caja.height / 2;
+    await page.mouse.move(caja.x + 12, medio);
+    await page.mouse.down();
+    await page.mouse.move(caja.x + caja.width - 4, medio, { steps: 8 });
+    await page.mouse.up();
+    expect(await tira.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+
+    // Y el último chip, al que se llegó arrastrando, se puede clickear.
+    await chips.last().click();
+    await expect(chips.last()).toHaveClass(/bg-brand-soft/);
+  });
+
   test("el select de sector filtra la lista (incluye Sin asignar)", async ({ page }) => {
     await mockDashboardApi(page);
     await page.goto("/static/calendar/index.html");

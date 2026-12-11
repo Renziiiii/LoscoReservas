@@ -77,6 +77,52 @@
   white-space: nowrap;
 }
 
+/* Tira horizontal de UNA sola línea (chips de estado del Resumen Diario,
+ * selector de vistas del header). Cuando las opciones no entran, aparece
+ * una barra fina para arrastrar en vez de partir el contenido en dos
+ * renglones: la altura del bloque queda fija. */
+.losco-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  /* La barra nativa no se usa: en Linux es overlay (no ocupa lugar y no
+   * se ve hasta scrollear), asi que se dibuja la propia (.losco-barra)
+   * en todos los navegadores. */
+  scrollbar-width: none;
+}
+.losco-strip::-webkit-scrollbar {
+  display: none;
+}
+.losco-strip > * {
+  flex: none; /* las opciones no se comprimen: scrollean */
+}
+/* Barrita propia de la tira: pista fina + thumb arrastrable, siempre
+ * visible cuando las opciones no entran. */
+.losco-barra {
+  display: flex;
+  align-items: center;
+  height: 6px;
+  margin-top: 3px;
+  border-radius: 9999px;
+  background: var(--line-weak);
+  cursor: pointer;
+  touch-action: none;
+}
+.losco-barra-thumb {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--muted);
+  cursor: grab;
+}
+.losco-barra-thumb:hover,
+.losco-barra-thumb:active {
+  background: var(--fg);
+}
+.losco-barra-thumb:active {
+  cursor: grabbing;
+}
+
 /* Resaltado del día de HOY en el número (bug 2026-11-26, reporte del
  * usuario: al quitarle el fondo al numérito de personas, el reset de
  * .losco-num-fecha — mismo elemento — también arrancó el chip azul del
