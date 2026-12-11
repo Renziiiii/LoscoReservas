@@ -41,6 +41,12 @@ class ReservaBase(BaseModel):
     # tables by app/sectores.py — a legacy POST without them stays valid (S6).
     sector: str | None = Field(default=None, max_length=60)
     ubicacion: str | None = Field(default=None, max_length=60)
+    # S8/S9/S10 (sector-ubicacion T7): seña en pesos enteros (opcional,
+    # >= 0 — `personas` uses the same Field-bound style) y motivo/etiqueta
+    # rápida (máx 60, vacío → None). Both optional: a legacy POST without
+    # them stays 201 (S12). `detalles` remains the single notes field (S11).
+    sena_abonada: int | None = Field(default=None, ge=0)
+    motivo: str | None = Field(default=None, max_length=60)
     detalles: str | None = Field(default=None, max_length=2000)
     enviar_recordatorio: bool = True
 
@@ -58,6 +64,15 @@ class ReservaBase(BaseModel):
         if value is None:
             return "pendiente"
         return str(value).strip().lower()
+
+    @field_validator("motivo")
+    @classmethod
+    def _motivo_normalizado(cls, value: str | None) -> str | None:
+        """S10: motivo trimmed, ''/whitespace → None (same criterion as
+        sector/ubicacion: empty means unset, stored as NULL)."""
+        if value is None:
+            return None
+        return value.strip() or None
 
     @field_validator("telefono")
     @classmethod
@@ -88,12 +103,15 @@ class ReservaUpdate(BaseModel):
     estado: Estado | None = None
     sector: str | None = Field(default=None, max_length=60)
     ubicacion: str | None = Field(default=None, max_length=60)
+    sena_abonada: int | None = Field(default=None, ge=0)
+    motivo: str | None = Field(default=None, max_length=60)
     detalles: str | None = Field(default=None, max_length=2000)
     enviar_recordatorio: bool | None = None
 
     _nombre_not_blank = field_validator("nombre")(ReservaBase._nombre_not_blank.__func__)  # type: ignore[attr-defined]
     _telefono_digits = field_validator("telefono")(ReservaBase._telefono_digits.__func__)  # type: ignore[attr-defined]
     _estado_normalizado = field_validator("estado")(ReservaBase._estado_normalizado.__func__)  # type: ignore[attr-defined]
+    _motivo_normalizado = field_validator("motivo")(ReservaBase._motivo_normalizado.__func__)  # type: ignore[attr-defined]
 
 
 class ReservaOut(ReservaBase):

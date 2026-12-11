@@ -23,22 +23,35 @@ from app.models import Reserva, Sector, Ubicacion
 router = APIRouter(prefix="/api/sectores", tags=["sectores"])
 
 
-# --- Migración (T1) ---
+# --- Migración (T1, T7) ---
+
+# Columnas añadidas a `reservas` por features posteriores a la tabla base:
+# T1 agregó los slugs sector/ubicacion; T7 (S8–S10) agregó sena_abonada
+# (Integer, pesos) y motivo (String(60)). `create_all` no altera tablas
+# existentes en SQLite, así que cada una se agrega con ALTER solo si falta.
+_COLUMNAS_RESERVA: dict[str, str] = {
+    "sector": "VARCHAR(60)",
+    "ubicacion": "VARCHAR(60)",
+    "sena_abonada": "INTEGER",
+    "motivo": "VARCHAR(60)",
+}
 
 
 def asegurar_columnas_reserva(engine: Engine) -> None:
-    """Idempotent migration: add `sector`/`ubicacion` (nullable slugs) to
-    `reservas` if missing. Same PRAGMA pattern as
-    app/ajustes.py `_asegurar_columna_*`; never touches existing rows."""
+    """Idempotent migration: add the post-base `reservas` columns
+    (sector/ubicacion slugs, sena_abonada, motivo — all nullable) if
+    missing. Same PRAGMA pattern as app/ajustes.py `_asegurar_columna_*`;
+    ALTER ... ADD COLUMN never touches existing rows (they stay NULL)."""
     with engine.begin() as conn:
-        columns = [
+        columns = {
             row[1]
             for row in conn.execute(text("PRAGMA table_info(reservas)")).fetchall()
-        ]
-        if "sector" not in columns:
-            conn.execute(text("ALTER TABLE reservas ADD COLUMN sector VARCHAR(60)"))
-        if "ubicacion" not in columns:
-            conn.execute(text("ALTER TABLE reservas ADD COLUMN ubicacion VARCHAR(60)"))
+        }
+        for nombre, tipo in _COLUMNAS_RESERVA.items():
+            if nombre not in columns:
+                conn.execute(
+                    text(f"ALTER TABLE reservas ADD COLUMN {nombre} {tipo}")
+                )
 
 
 # --- Validación del par sector/ubicación (misma semántica que estado_valido) ---

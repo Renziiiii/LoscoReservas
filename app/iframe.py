@@ -118,6 +118,10 @@ def _serialize(reserva: Reserva) -> dict:
         # alimenta el draft del panel del iframe.
         "sector": reserva.sector,
         "ubicacion": reserva.ubicacion,
+        # T7 (sector-ubicacion): seña en pesos y motivo/etiqueta rápida
+        # (S8–S10) — NULL → None, mismo criterio que los slugs de arriba.
+        "sena_abonada": reserva.sena_abonada,
+        "motivo": reserva.motivo,
         "detalles": reserva.detalles,
         "enviar_recordatorio": reserva.enviar_recordatorio,
     }

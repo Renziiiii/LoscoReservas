@@ -114,6 +114,13 @@ class Reserva(Base):
     # (same trade-off as `estado`, L5).
     sector: Mapped[str | None] = mapped_column(String(60), nullable=True)
     ubicacion: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # S8/S9/S10 (sector-ubicacion T7): seña en pesos enteros (>= 0, opcional,
+    # vacío = sin seña) y motivo/etiqueta rápida (texto corto libre, máx 60,
+    # vacío → None). Ambos opcionales como sector/ubicacion: sin los campos
+    # el POST de las superficies legacy sigue dando 201 (S12). `detalles`
+    # sigue siendo el único campo de notas operativas (S11, no se duplica).
+    sena_abonada: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    motivo: Mapped[str | None] = mapped_column(String(60), nullable=True)
     detalles: Mapped[str | None] = mapped_column(Text, nullable=True)
     enviar_recordatorio: Mapped[bool] = mapped_column(Boolean, default=True)
     confirmacion_enviada_at: Mapped[datetime | None] = mapped_column(nullable=True)
