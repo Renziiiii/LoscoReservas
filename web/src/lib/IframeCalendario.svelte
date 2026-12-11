@@ -27,12 +27,16 @@
     atenuarColor,
     coloresEstado,
     cargarEstados,
+    cargarSectores,
+    sectoresConfigurados,
+    ubicacionesDeSector,
     ESTADOS,
     nombreDeEstado,
     nombresDeEstados,
     totalPersonasPorDia,
     type Estado,
     type Reserva,
+    type SectorConfig,
   } from "./reservas";
   import { autoGrow } from "./autoGrow";
   import "fullcalendar/skeleton.css";
@@ -58,19 +62,32 @@
   let seleccionada = $state<Reserva | null>(null);
   /** "editar" con la reserva clickeada, "crear" con fecha/hora precargadas. */
   let modo = $state<"editar" | "crear" | null>(null);
-  /** Borrador editable del panel: sólo viaja al backend al guardar. */
-  let draft = $state(
-    {
-      nombre: "",
-      fecha: "",
-      hora: "",
-      personas: 2,
-      estado: "pendiente" as Estado,
-      detalles: "",
-      enviar_recordatorio: true,
-    } | null,
-  );
+  /** T5 (S5, sector-ubicacion): el panel es un drawer superpuesto, mismo
+   * patrón del dashboard (App.svelte): montado SIEMPRE, corrido con
+   * `transform`, cerrado queda `inert` (sin foco ni clicks) y fuera del
+   * árbol de accesibilidad. `abierto` es lo único que decide si se ve; ya
+   * no hay `{#if draft}` (el formulario no se desmonta). */
+  let abierto = $state(false);
+  /** Borrador editable del panel: sólo viaja al backend al guardar. Nunca
+   * es null justamente porque el formulario está siempre montado. */
+  let draft = $state({
+    nombre: "",
+    fecha: "",
+    hora: "",
+    personas: 2,
+    estado: "pendiente" as Estado,
+    /** T4: slugs de sector/ubicación, "" = sin asignar (al backend viaja
+     * `null`, nunca "", para que guarde NULL — ver guardar()). */
+    sector: "",
+    ubicacion: "",
+    detalles: "",
+    enviar_recordatorio: true,
+  });
   let guardando = $state(false);
+  /** T4 (sector-ubicacion): sectores configurables (con sus ubicaciones)
+   * para los selects del panel; queda vacío si el backend no carga la
+   * lista (los selects muestran sólo "Sin asignar"). */
+  let sectores = $state<SectorConfig[]>([]);
   /** Estados configurados (T5): el fallback base hasta que la llamada a
    * /iframe/estados.json llegue.Se referencia en la derivación de
    * eventos para recomputar los colores cuando llega. */
@@ -88,6 +105,9 @@
       hora: hhmm(r.hora),
       personas: r.personas,
       estado: r.estado,
+      // T4: el backend guarda NULL cuando no hay; en el draft, "" = sin asignar.
+      sector: r.sector ?? "",
+      ubicacion: r.ubicacion ?? "",
       detalles: r.detalles ?? "",
       enviar_recordatorio: r.enviar_recordatorio ?? true,
     };
@@ -100,6 +120,7 @@
     seleccionada = r;
     modo = "editar";
     cargarDraft(r);
+    abierto = true;
   }
 
   /** Alta desde el calendario (dateClick/select): mismo panel, modo crear.
@@ -113,17 +134,31 @@
       hora,
       personas: 2,
       estado: "pendiente",
+      sector: "",
+      ubicacion: "",
       detalles: "",
       enviar_recordatorio: true,
     };
     confirmandoEliminar = false;
+    abierto = true;
   }
 
   function cerrar() {
     seleccionada = null;
     modo = null;
-    draft = null;
+    abierto = false;
     confirmandoEliminar = false;
+  }
+
+  /** Escape cierra el drawer (mismo criterio del dashboard): el listener
+   * vive en window porque el foco puede estar en cualquier campo. El
+   * selector de países del widget de teléfono también consume Escape
+   * mientras está desplegado: en ese caso el evento es suyo y el panel no
+   * se cierra. */
+  function alTeclear(e: KeyboardEvent) {
+    if (e.key !== "Escape" || !abierto) return;
+    if (document.querySelector('.iti__selected-country[aria-expanded="true"]')) return;
+    cerrar();
   }
   let reservas = $state<Reserva[]>([]);
   let cal = $state<Calendar>();
@@ -202,9 +237,17 @@
     }
   }
 
+  /** T4: al cambiar el sector, una ubicación que ya no pertenece al
+   * nuevo sector se limpia ("Sin asignar"). */
+  function elegirSector(slug: string) {
+    draft.sector = slug;
+    const vigente = ubicacionesDeSector(slug).some((u) => u.slug === draft.ubicacion);
+    if (draft.ubicacion && !vigente) draft.ubicacion = "";
+  }
+
   /** POST (modo crear) o PATCH (modo editar) del borrador — endpoints T9/T10. */
   async function guardar() {
-    if (!draft || guardando) return;
+    if (guardando || !modo) return;
     guardando = true;
     try {
       const cuerpo = JSON.stringify({
@@ -220,6 +263,11 @@
         hora: draft.hora,
         personas: draft.personas,
         estado: draft.estado,
+        // T4: "Sin asignar" viaja como `null` (nunca "") para que el
+        // backend guarde NULL y no un slug vacío. La regla del par la
+        // valida el backend con app/sectores.py (misma que el CRUD).
+        sector: draft.sector || null,
+        ubicacion: draft.ubicacion || null,
         detalles: draft.detalles || null,
         enviar_recordatorio: draft.enviar_recordatorio,
       });
@@ -477,7 +525,16 @@
     ) {
       listaEstados = nombresDeEstados();
     }
+    // T4: la lista de sectores alimenta los selects Sector → Ubicación;
+    // si falla el fetch, quedan sólo con "Sin asignar".
+    if (
+      await cargarSectores(`/iframe/sectores.json?key=${encodeURIComponent(key)}`)
+    ) {
+      sectores = sectoresConfigurados();
+    }
     pollTimer = setInterval(cargar, POLL_MS);
+    // Escape cierra el drawer: el foco puede estar en cualquier campo.
+    window.addEventListener("keydown", alTeclear);
   });
 
   onDestroy(() => {
@@ -485,6 +542,7 @@
     clearInterval(pollTimer);
     clearTimeout(toastTimer);
     clearTimeout(confirmarTimer);
+    window.removeEventListener("keydown", alTeclear);
   });
 </script>
 
@@ -522,29 +580,57 @@
     </div>
   {/if}
 
-  {#if draft}
-    <!-- L15: flush contra el borde (L65), el usuario pidió un margen —
-  separa el panel del calendario; los inputs llevan su propio padding. -->
-    <div class="border border-line rounded bg-surface my-2 mx-2">
-      <div class="flex items-baseline justify-between gap-2">
-        <h3 class="text-sm font-semibold">
-          {#if modo === "crear"}Nueva reserva{:else}Reserva Nº {seleccionada?.id}{/if}
-          {#if modo === "editar"}
-            · {seleccionada?.telefono}{/if}
-        </h3>
-        <button
-          type="button"
-          class="text-xs rounded px-2 py-0.5 border border-line-strong hover:bg-surface-hover text-muted"
-          onclick={cerrar}>Cerrar</button
-        >
-      </div>
-      <form
-        class="mt-2 grid grid-cols-2 gap-2 text-xs"
-        onsubmit={(e) => {
-          e.preventDefault();
-          guardar();
-        }}
-      >
+  <div class="min-h-0 flex-1">
+    <FullCalendarHost {options} bind:cal />
+  </div>
+</div>
+
+<!-- T5 (S5): gestión de reserva como drawer superpuesto, mismo patrón del
+dashboard (App.svelte). El calendario conserva el ancho completo y el panel
+entra desde la derecha sobre un fondo oscurecido. Montado siempre: cerrado
+queda `inert` (sin foco ni clicks) y fuera del árbol de accesibilidad,
+corrido con transform. Cierre por Escape (window keydown), click en el
+fondo y el botón Cerrar. -->
+<div
+  data-testid="drawer-backdrop"
+  aria-hidden="true"
+  class="fixed inset-0 z-40 bg-black/50 transition-opacity duration-200 {abierto ? 'opacity-100' : 'pointer-events-none opacity-0'}"
+  onclick={cerrar}
+></div>
+
+<div
+  role="dialog"
+  aria-modal="true"
+  aria-label="Gestión de reserva"
+  aria-hidden={!abierto}
+  inert={!abierto}
+  class="fixed top-0 right-0 z-50 flex h-full w-full max-w-[430px] flex-col border-l border-line bg-surface shadow-2xl transition-transform duration-200 ease-out {abierto ? 'translate-x-0' : 'translate-x-full'}"
+>
+  <div class="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+    <div class="min-w-0">
+      <span class="block text-xs font-semibold uppercase tracking-wider text-brand-text">
+        {#if modo === "crear"}Alta de reserva{:else}Detalle de reserva · {seleccionada?.telefono}{/if}
+      </span>
+      <h2 class="mt-0.5 truncate text-lg font-semibold text-fg">
+        {#if modo === "crear"}Nueva reserva{:else}Reserva Nº {seleccionada?.id}{/if}
+      </h2>
+    </div>
+    <button
+      type="button"
+      class="shrink-0 rounded border border-line-strong px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-hover"
+      onclick={cerrar}
+    >Cerrar</button>
+  </div>
+
+  <form
+    class="flex min-h-0 flex-1 flex-col"
+    onsubmit={(e) => {
+      e.preventDefault();
+      guardar();
+    }}
+  >
+    <div class="flex-1 overflow-y-auto px-5 py-4">
+      <div class="grid grid-cols-2 gap-2 text-xs">
         <label class="col-span-2 flex flex-col gap-0.5">
           <span class="text-muted">Nombre</span>
           <input
@@ -555,7 +641,7 @@
           />
         </label>
         <!-- for= al input tel: ver nota en App.svelte — un <label> que
-      envuelve al widget reenvía el click al botón de la banderita. -->
+        envuelve al widget reenvía el click al botón de la banderita. -->
         <label class="col-span-2 flex flex-col gap-0.5" for="tel-iframe">
           <span class="text-muted">Teléfono</span>
           <InputTelefono bind:value={telefono} inputId="tel-iframe" />
@@ -607,16 +693,49 @@
             {/each}
           </select>
         </label>
+        <!-- T4 (sector-ubicacion): Sector → Ubicación, ambos selects, misma
+        semántica del dashboard (App.svelte): la ubicación queda
+        deshabilitada sin sector y sus opciones son sólo las del sector
+        elegido (S3). "Sin asignar" = "" en el draft. -->
+        <label class="flex flex-col gap-0.5">
+          <span class="text-muted">Sector</span>
+          <select
+            class="rounded border border-line-strong bg-surface text-fg px-2 py-1"
+            value={draft.sector}
+            onchange={(e) => elegirSector((e.currentTarget as HTMLSelectElement).value)}
+          >
+            <option value="">Sin asignar</option>
+            {#each sectores as s}
+              <option value={s.slug}>{s.nombre}</option>
+            {/each}
+          </select>
+        </label>
+        <label class="flex flex-col gap-0.5">
+          <span class="text-muted">Ubicación</span>
+          <select
+            class="rounded border border-line-strong bg-surface text-fg px-2 py-1 disabled:opacity-50"
+            bind:value={draft.ubicacion}
+            disabled={!draft.sector}
+          >
+            <option value="">Sin asignar</option>
+            {#each ubicacionesDeSector(draft.sector) as u}
+              <option value={u.slug}>{u.nombre}</option>
+            {/each}
+          </select>
+        </label>
         <label class="col-span-2 flex flex-col gap-0.5">
           <span class="text-muted">Detalles</span>
           <!-- Descripción libre: textarea con alto automático (envuelve el
-          texto y crece con el contenido). maxlength = límite del backend. -->
+          texto y crece con el contenido). maxlength = límite del backend.
+          El valor viaja como PARÁMETRO de la acción (use:autoGrow={…}): el
+          drawer está siempre montado y sin update() el alto no se
+          recalcula al abrir una reserva — la nota queda en una línea. -->
           <textarea
             class="rounded border border-line-strong bg-surface text-fg px-2 py-1 resize-none"
             rows="1"
             maxlength="2000"
             bind:value={draft.detalles}
-            use:autoGrow
+            use:autoGrow={draft.detalles}
             placeholder="ej. cumpleaños, mesa cerca de la ventana…"
           ></textarea>
         </label>
@@ -624,36 +743,37 @@
           <input type="checkbox" bind:checked={draft.enviar_recordatorio} />
           <span class="text-muted">Enviar recordatorio por WhatsApp</span>
         </label>
-        <div class="col-span-2 flex gap-2">
-          <button
-            type="submit"
-            class="flex-1 rounded bg-brand px-2 py-1.5 font-medium text-on-brand hover:bg-brand-hover disabled:opacity-50"
-            disabled={guardando}
-            >{guardando
-              ? "Guardando…"
-              : modo === "crear"
-                ? "Crear reserva"
-                : "Guardar"}</button
-          >
-          {#if modo === "editar"}
-            <button
-              type="button"
-              class="rounded border px-2 py-1.5 font-medium disabled:opacity-50 {confirmandoEliminar
-                ? 'border-danger bg-danger text-on-brand'
-                : 'border-danger-soft bg-danger-surface text-danger-text hover:bg-danger-soft'}"
-              onclick={eliminar}
-              disabled={guardando}
-              >{confirmandoEliminar
-                ? "¿Seguro? Click de nuevo"
-                : "Eliminar"}</button
-            >
-          {/if}
-        </div>
-      </form>
+      </div>
     </div>
-  {/if}
 
-  <div class="min-h-0 flex-1">
-    <FullCalendarHost {options} bind:cal />
-  </div>
+    <!-- Acciones fijas al pie: el formulario scrollea arriba, los botones
+    no se van con el scroll. -->
+    <div class="shrink-0 border-t border-line px-5 py-4">
+      <div class="flex gap-2">
+        <button
+          type="submit"
+          class="flex-1 rounded bg-brand px-2 py-1.5 font-medium text-on-brand hover:bg-brand-hover disabled:opacity-50"
+          disabled={guardando}
+          >{guardando
+            ? "Guardando…"
+            : modo === "crear"
+              ? "Crear reserva"
+              : "Guardar"}</button
+        >
+        {#if modo === "editar"}
+          <button
+            type="button"
+            class="rounded border px-2 py-1.5 font-medium disabled:opacity-50 {confirmandoEliminar
+              ? 'border-danger bg-danger text-on-brand'
+              : 'border-danger-soft bg-danger-surface text-danger-text hover:bg-danger-soft'}"
+            onclick={eliminar}
+            disabled={guardando}
+            >{confirmandoEliminar
+              ? "¿Seguro? Click de nuevo"
+              : "Eliminar"}</button
+          >
+        {/if}
+      </div>
+    </div>
+  </form>
 </div>

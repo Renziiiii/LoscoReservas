@@ -37,6 +37,11 @@ from app.estados import estado_valido, mapa_etiquetas
 from app.etiquetas import sincronizar_estado_reserva
 from app.models import EstadoReserva, Reserva
 from app.schemas import ReservaCreateIframe, ReservaUpdateIframe
+from app.sectores import (
+    listar_sectores,
+    ubicacion_pertenece_al_sector,
+    validar_par_sector_ubicacion,
+)
 
 router = APIRouter()
 
@@ -109,6 +114,10 @@ def _serialize(reserva: Reserva) -> dict:
         "hora": reserva.hora.strftime("%H:%M"),
         "personas": reserva.personas,
         "estado": reserva.estado,
+        # T4 (sector-ubicacion): slugs guardados (NULL → None) — la lista
+        # alimenta el draft del panel del iframe.
+        "sector": reserva.sector,
+        "ubicacion": reserva.ubicacion,
         "detalles": reserva.detalles,
         "enviar_recordatorio": reserva.enviar_recordatorio,
     }
@@ -141,6 +150,16 @@ def iframe_reservas_create(
         reserva.estado = estado_valido(session, reserva.estado)
     except HTTPException as exc:
         return JSONResponse({"detail": exc.detail}, status_code=422, headers=headers)
+    # T4 (sector-ubicacion): la MISMA regla del CRUD (app/sectores.py) —
+    # vacío → NULL, desconocido/roto → 422; nunca una copia local.
+    try:
+        sector, ubicacion = validar_par_sector_ubicacion(
+            session, payload.sector, payload.ubicacion
+        )
+    except HTTPException as exc:
+        return JSONResponse({"detail": exc.detail}, status_code=422, headers=headers)
+    reserva.sector = sector
+    reserva.ubicacion = ubicacion
     session.add(reserva)
     session.commit()
     session.refresh(reserva)
@@ -184,6 +203,32 @@ def iframe_reservas_patch(
             datos["estado"] = estado_valido(session, datos["estado"])
     except HTTPException as exc:
         return JSONResponse({"detail": exc.detail}, status_code=422, headers=headers)
+    # T4 (sector-ubicacion): misma rama de PATCH que app/reservas.py —
+    # cambiar sólo el sector limpia una ubicación que ya no corresponde;
+    # con ambos campos (o sólo la ubicación) se valida el par completo.
+    try:
+        if "sector" in datos or "ubicacion" in datos:
+            if "sector" in datos and "ubicacion" not in datos:
+                sector_nuevo, _ = validar_par_sector_ubicacion(
+                    session, datos["sector"], None
+                )
+                datos["sector"] = sector_nuevo
+                if reserva.ubicacion and not ubicacion_pertenece_al_sector(
+                    session, sector_nuevo, reserva.ubicacion
+                ):
+                    datos["ubicacion"] = None
+            else:
+                sector = datos.get("sector", reserva.sector)
+                ubicacion = datos.get("ubicacion", reserva.ubicacion)
+                sector_val, ubicacion_val = validar_par_sector_ubicacion(
+                    session, sector, ubicacion
+                )
+                if "sector" in datos:
+                    datos["sector"] = sector_val
+                if "ubicacion" in datos:
+                    datos["ubicacion"] = ubicacion_val
+    except HTTPException as exc:
+        return JSONResponse({"detail": exc.detail}, status_code=422, headers=headers)
     for field, value in datos.items():
         setattr(reserva, field, value)
     session.commit()
@@ -218,6 +263,23 @@ def iframe_reservas_delete(
     session.delete(reserva)
     session.commit()
     return Response(status_code=204, headers=headers)
+
+
+@router.get("/iframe/sectores.json", include_in_schema=False)
+def iframe_sectores_json(
+    request: Request,
+    key: str = Query(default=""),
+    session: Session = Depends(get_session),
+):
+    """Sectores con sus ubicaciones anidadas para los selects del panel del
+    iframe (T4, sector-ubicacion): misma estructura que GET /api/sectores,
+    misma auth por embed key que /iframe/estados.json. La regla NO se
+    duplica: la lista la arma listar_sectores (app/sectores.py)."""
+    settings: Settings = request.app.state.settings
+    headers = {"Content-Security-Policy": _frame_ancestors(settings)}
+    if not _autorizado(request, key):
+        return JSONResponse({"detail": "forbidden"}, status_code=403, headers=headers)
+    return JSONResponse(listar_sectores(session), headers=headers)
 
 
 @router.get("/iframe/estados.json", include_in_schema=False)
