@@ -97,6 +97,50 @@
 .losco-strip > * {
   flex: none; /* las opciones no se comprimen: scrollean */
 }
+/* --- Resumen Diario: paleta del artboard 01 · Resumen Diario ----------
+ * El artboard NO usa la marca esmeralda de la app: su acento es azul
+ * #2781F6 (número de personas, chip activo, barra del título) y su
+ * secundario teal #12A594 (chip de señas, sector "Sin asignar").
+ * Estos roles viven SÓLO dentro del panel; el resto sigue en tokens.
+ * En modo claro los tonos de texto se oscurecen para mantener contraste
+ * (el artboard está dibujado únicamente en oscuro). */
+.losco-resumen {
+  --resumen-azul: #2781f6;
+  --resumen-azul-texto: #1a6ad0;
+  --resumen-teal: #12a594;
+  --resumen-teal-texto: #0e7f74;
+  --resumen-aviso-texto: #a16207;
+  --resumen-tira: #f4f4f5;
+}
+.dark .losco-resumen {
+  --resumen-azul-texto: #7eb6ff;
+  --resumen-teal-texto: #0bd8b6;
+  --resumen-aviso-texto: #ffca16;
+  --resumen-tira: #1d1e24;
+}
+.losco-numero-azul {
+  color: var(--resumen-azul);
+}
+.losco-aviso {
+  color: var(--resumen-aviso-texto);
+}
+.losco-acento {
+  background: var(--resumen-azul);
+}
+.losco-tira {
+  background: var(--resumen-tira);
+}
+.losco-chip-azul {
+  background: color-mix(in oklab, var(--resumen-azul) 15%, transparent);
+  border-color: color-mix(in oklab, var(--resumen-azul) 35%, transparent);
+  color: var(--resumen-azul-texto);
+}
+.losco-chip-teal {
+  background: color-mix(in oklab, var(--resumen-teal) 15%, transparent);
+  border-color: color-mix(in oklab, var(--resumen-teal) 35%, transparent);
+  color: var(--resumen-teal-texto);
+}
+
 /* Barrita propia de la tira: pista fina + thumb arrastrable, siempre
  * visible cuando las opciones no entran. */
 .losco-barra {

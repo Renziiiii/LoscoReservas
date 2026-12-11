@@ -11,6 +11,7 @@
    * del proyecto (tokens.css) y los helpers de reservas.ts.
    */
   import {
+    COLOR_PUNTO_SIN_ASIGNAR,
     COLOR_SIN_ASIGNAR,
     coloresDeSectores,
     coloresEstado,
@@ -278,7 +279,7 @@
 
 <!-- Las 3 KPI comparten UNA tarjeta (el artboard las une con divisores
 verticales de 1px). Esquinas rectas: la convención del dashboard. -->
-<div class="grid grid-cols-1 divide-y divide-line border border-line bg-surface lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+<div class="losco-resumen grid grid-cols-1 divide-y divide-line border border-line bg-surface lg:grid-cols-3 lg:divide-x lg:divide-y-0">
   <!-- 1 · FECHA DE SERVICIO: día + fecha larga + navegación -->
   <section class="flex flex-col gap-5 p-4" aria-label="Fecha de servicio">
     <div class="flex items-center justify-between gap-2">
@@ -308,7 +309,7 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
   <section class="flex flex-col gap-4 p-4" aria-label="Total de reservas">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-[10px] font-semibold uppercase tracking-wider text-muted">Total de reservas</h2>
-      <span class="rounded border border-ok px-1.5 py-0.5 text-[10px] font-bold bg-ok-surface text-ok-text">
+      <span class="losco-chip-teal rounded border px-1.5 py-0.5 text-[10px] font-bold">
         Señas: {formatoARS(senas)}
       </span>
     </div>
@@ -317,7 +318,7 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
       <span class="pb-1 text-[11px] leading-tight text-muted">
         <span data-testid="label-reservas">{delDia.length === 1 ? "Reserva" : "Reservas"}</span>
         {#if estadoLlegada}
-          <span class="block font-medium text-warning-text" data-testid="llegadas">
+          <span class="losco-aviso block font-medium" data-testid="llegadas">
             {llegaron} de {vigentes.length} llegaron
           </span>
         {/if}
@@ -327,7 +328,7 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
     que el selector de vistas del header. Si los estados no entran, se
     arrastran con la barra horizontal — nunca se parte en dos renglones. -->
     <div
-      class="losco-strip mt-auto flex items-center gap-0.5 rounded border border-line bg-surface p-0.5"
+      class="losco-strip losco-tira mt-auto flex items-center gap-0.5 rounded border border-line p-0.5"
       role="group"
       aria-label="Filtrar por estado"
       bind:this={tiraEl}
@@ -335,20 +336,20 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
     >
       <button
         type="button"
-        class="rounded px-2.5 py-1 text-[10px] font-bold {filtroEstado === null
-          ? 'bg-brand-soft text-brand-text'
-          : 'text-muted hover:bg-surface-hover hover:text-fg'}"
+        class="rounded border px-2 py-1 text-[10px] font-bold {filtroEstado === null
+          ? 'losco-chip-azul'
+          : 'border-transparent text-muted hover:bg-surface-hover hover:text-fg'}"
         onclick={() => (filtroEstado = null)}
       >Todas</button>
       {#each estados as slug (slug)}
         <button
           type="button"
-          class="rounded px-2.5 py-1 text-[10px] font-medium {filtroEstado === slug
-            ? 'bg-brand-soft text-brand-text'
-            : 'text-muted hover:bg-surface-hover hover:text-fg'}"
+          class="rounded border px-2 py-1 text-[10px] font-medium {filtroEstado === slug
+            ? 'losco-chip-azul'
+            : 'border-transparent text-muted hover:bg-surface-hover hover:text-fg'}"
           onclick={() => (filtroEstado = filtroEstado === slug ? null : slug)}
         >
-          <i class="mr-1 inline-block h-2 w-2 rounded-sm align-middle" style="background: {coloresEstado(slug).bg}"></i>{nombreDeEstado(slug)}
+          <i class="mr-1 inline-block h-[5px] w-[5px] rounded-full align-middle" style="background: {coloresEstado(slug).bg}"></i>{nombreDeEstado(slug)}
         </button>
       {/each}
     </div>
@@ -374,7 +375,7 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
     <h2 class="text-[10px] font-semibold uppercase tracking-wider text-muted">Cantidad de personas</h2>
     <div class="flex items-end justify-between gap-2">
       <p class="flex items-end gap-2">
-        <span class="text-4xl leading-none text-brand-text" data-testid="total-personas">{personas}</span>
+        <span class="losco-numero-azul text-4xl leading-none" data-testid="total-personas">{personas}</span>
         <span class="pb-1 text-[11px] text-muted" data-testid="label-personas">{personas === 1 ? "persona" : "personas"}</span>
       </p>
       <p class="pb-1 text-right text-[11px] leading-tight">
@@ -398,11 +399,11 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
       <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted">
         {#each talla.leyenda as seg (seg.nombre)}
           <span class="inline-flex items-center gap-1.5">
-            <i class="h-2 w-2 rounded-sm inline-block" style="background: {seg.color}"></i>{seg.nombre}: {seg.total}
+            <i class="inline-block h-[7px] w-[7px] rounded-full" style="background: {seg.color}"></i>{seg.nombre}: {seg.total}
           </span>
         {/each}
         <span class="inline-flex items-center gap-1.5">
-          <i class="h-2 w-2 rounded-sm inline-block" style="background: {COLOR_SIN_ASIGNAR}"></i>Sin asignar: {talla.sinAsignar}
+          <i class="inline-block h-[7px] w-[7px] rounded-full" style="background: {COLOR_SIN_ASIGNAR}"></i>Sin asignar: {talla.sinAsignar}
         </span>
       </div>
     </div>
@@ -410,10 +411,10 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
 </div>
 
 <!-- DETALLES DE CADA RESERVA -->
-<section class="mt-4 border border-line bg-surface" aria-label="Detalles de cada reserva">
+<section class="losco-resumen mt-4 border border-line bg-surface" aria-label="Detalles de cada reserva">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line-weak bg-surface-hover px-4 py-3">
     <div class="flex items-center gap-2.5">
-      <span class="h-4 w-0.5 rounded-sm bg-brand" aria-hidden="true"></span>
+      <span class="losco-acento h-4 w-0.5 rounded-sm" aria-hidden="true"></span>
       <h2 class="text-xs font-semibold uppercase tracking-wider text-fg">Detalles de cada reserva</h2>
       <span class="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted" data-testid="contador-visible">
         {selloVisibles}
@@ -487,18 +488,25 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
               >{nombreDeEstado(r.estado)}</span>
             </span>
             <span class="flex flex-wrap items-center gap-1.5">
-              {#if r.sector}
-                <!-- gap real (no un espacio en el texto): el separador
-                quedaba pegado al sector — "Terrazza›Bajo techo". -->
-                <span class="inline-flex items-center gap-1.5 rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] text-muted">
-                  <i class="inline-block h-2 w-2 shrink-0 rounded-sm" style="background: {colores.get(r.sector) ?? COLOR_SIN_ASIGNAR}"></i>
+              <!-- gap real (no un espacio en el texto): el separador
+              quedaba pegado al sector — "Terrazza›Bajo techo". -->
+              <span class="inline-flex items-center gap-1.5 rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] text-muted">
+                <i
+                  class="inline-block h-[6px] w-[6px] shrink-0 rounded-full"
+                  style="background: {r.sector
+                    ? (colores.get(r.sector) ?? COLOR_SIN_ASIGNAR)
+                    : COLOR_PUNTO_SIN_ASIGNAR}"
+                ></i>
+                {#if r.sector}
                   <span>{nombreDeSector(r.sector)}</span>
                   {#if r.ubicacion}
                     <span class="text-faint" aria-hidden="true">›</span>
                     <span class="font-medium text-fg">{nombresUbicacion.get(r.ubicacion) ?? r.ubicacion}</span>
                   {/if}
-                </span>
-              {/if}
+                {:else}
+                  <span>Sin asignar</span>
+                {/if}
+              </span>
               <span class="rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] font-semibold text-fg">{r.personas} pers.</span>
               {#if r.sena_abonada != null}
                 <span class="rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] font-semibold text-ok-text">Seña {formatoARS(r.sena_abonada)}</span>
@@ -516,7 +524,12 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
           {#if estadoLlegada && r.estado !== CANCELADA}
             <span class="flex w-52 shrink-0 items-center justify-end px-4">
               {#if llega(r)}
-                <button type="button" disabled class="rounded border border-brand-soft bg-brand-soft px-2.5 py-1 text-[10px] font-medium text-brand-text">Llegó</button>
+                <button
+                  type="button"
+                  disabled
+                  class="rounded border px-2.5 py-1 text-[10px] font-medium"
+                  style="background: color-mix(in oklab, {coloresEstado(r.estado).bg} 15%, transparent); border-color: color-mix(in oklab, {coloresEstado(r.estado).bg} 35%, transparent); color: {coloresEstado(r.estado).border}"
+                >Llegó</button>
               {:else}
                 <button
                   type="button"

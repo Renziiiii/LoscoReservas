@@ -293,7 +293,45 @@ test.describe("Resumen Diario", () => {
 
     // Y el último chip, al que se llegó arrastrando, se puede clickear.
     await chips.last().click();
-    await expect(chips.last()).toHaveClass(/bg-brand-soft/);
+    await expect(chips.last()).toHaveClass(/losco-chip-azul/);
+  });
+
+  test.describe("paleta del artboard (01 · Resumen Diario)", () => {
+    // El artboard está dibujado sólo en oscuro: sus hex se verifican ahí.
+    test.use({ colorScheme: "dark" });
+
+    test("usa el azul #2781F6 y el teal #12A594 del artboard, no la marca", async ({ page }) => {
+      await mockDashboardApi(page);
+      await page.goto("/static/calendar/index.html");
+
+      // Acento azul: número de personas y barra del título del panel.
+      await expect(page.getByTestId("total-personas")).toHaveCSS("color", "rgb(39, 129, 246)");
+      await expect(page.locator(".losco-acento")).toHaveCSS("background-color", "rgb(39, 129, 246)");
+
+      // Chip activo del filtro y chip de señas: azul y teal del artboard.
+      const activo = page
+        .getByRole("group", { name: "Filtrar por estado" })
+        .getByRole("button", { name: "Todas" });
+      await expect(activo).toHaveCSS("color", "rgb(126, 182, 255)");
+      await expect(page.locator(".losco-chip-teal")).toHaveCSS("color", "rgb(11, 216, 182)");
+
+      // "X de Y llegaron" en el ámbar #FFCA16 del artboard.
+      await expect(page.getByTestId("llegadas")).toHaveCSS("color", "rgb(255, 202, 22)");
+
+      // "Sin asignar" es teal en la leyenda y la barra (así lo pinta el
+      // artboard): es el último dot del KPI de personas.
+      const leyenda = page.getByLabel("Cantidad de personas").locator("i");
+      await expect(leyenda.last()).toHaveCSS("background-color", "rgb(18, 165, 148)");
+
+      // En la fila el punto es gris y el pill dice "Sin asignar" (el
+      // artboard también lo muestra, no lo omite).
+      const fila = page.locator("li", { hasText: "Agustina Gomez" });
+      await expect(fila.getByText("Sin asignar")).toBeVisible();
+      await expect(fila.locator("i").first()).toHaveCSS(
+        "background-color",
+        "rgb(113, 113, 122)",
+      );
+    });
   });
 
   test("el select de sector filtra la lista (incluye Sin asignar)", async ({ page }) => {

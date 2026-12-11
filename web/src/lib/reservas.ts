@@ -102,19 +102,26 @@ const PALETA: { bg: string; border: string }[] = [
  * el color depende de la POSICIÓN del sector en el orden configurado —
  * determinista y estable aunque el usuario renombre un sector. */
 const PALETA_SECTORES = [
-  "#5b5bd6", // 1º violeta
-  "#ffc53d", // 2º ámbar
-  "#12a594", // 3º teal
-  "#f76b15", // 4º naranja
-  "#e54666", // 5º rosa
-  "#0ea5e9", // 6º cielo
-  "#a855f7", // 7º violeta
-  "#14b8a6", // 8º turquesa
+  "#5b5bd6", // 1º violeta (artboard)
+  "#ffc53d", // 2º ámbar (artboard)
+  // El teal #12A594 queda reservado para "Sin asignar" (así lo usa el
+  // artboard: violeta / ámbar / teal con dos sectores configurados).
+  "#f76b15", // 3º naranja
+  "#0ea5e9", // 4º cielo
+  "#a855f7", // 5º violeta claro
+  "#ec4899", // 6º rosa
+  "#14b8a6", // 7º turquesa
 ];
 
-/** Gris apagado para "Sin asignar" en la leyenda y la barra de sectores
- * del panel del Resumen Diario (T4). */
-export const COLOR_SIN_ASIGNAR = "#71717a";
+/** Teal del artboard para "Sin asignar" en la leyenda y la barra de
+ * sectores del Resumen Diario (el artboard lo pinta igual que los
+ * sectores, no en gris). */
+export const COLOR_SIN_ASIGNAR = "#12a594";
+
+/** El artboard usa un gris apagado para el puntito del pill "Sin asignar"
+ * dentro de la fila (la leyenda y la barra sí van en teal): la fila marca
+ * la ausencia de sector, la barra muestra su porción del salón. */
+export const COLOR_PUNTO_SIN_ASIGNAR = "#71717a";
 
 /** Mapa slug → color por posición en el orden configurado; si hubiera
  * más sectores que colores, la paleta cicla. */
