@@ -26,7 +26,14 @@
   let seleccionada = $state<Reserva | null>(null);
   /** "editar" con la reserva clickeada, "crear" con fecha/hora precargadas. */
   let modo = $state<"editar" | "crear" | null>(null);
-  /** Borrador editable del panel: sólo viaja al backend al guardar (S10). */
+  /** El drawer de gestión queda montado SIEMPRE y se corre con `transform`:
+   * la entrada y la salida son CSS puro (la animación del boceto), sin
+   * depender de transiciones de bloque de Svelte. `abierto` es lo único
+   * que decide si se ve; cerrado también queda `inert` (sin foco ni
+   * clicks) y fuera del árbol de accesibilidad. */
+  let abierto = $state(false);
+  /** Borrador editable del drawer: sólo viaja al backend al guardar (S10).
+   * Nunca es null justamente porque el formulario no se desmonta. */
   let draft = $state({
     nombre: "",
     telefono: "",
@@ -36,7 +43,7 @@
     estado: "pendiente" as Estado,
     detalles: "",
     enviar_recordatorio: true,
-  } | null);
+  });
   let guardando = $state(false);
   /** Baja en dos clicks, sin window.confirm (mismo criterio del iframe). */
   let confirmandoEliminar = $state(false);
@@ -109,6 +116,7 @@
     seleccionada = r;
     modo = "editar";
     cargarDraft(r);
+    abierto = true;
     confirmandoEliminar = false;
   }
 
@@ -127,14 +135,24 @@
       detalles: "",
       enviar_recordatorio: true,
     };
+    abierto = true;
     confirmandoEliminar = false;
   }
 
   function cerrar() {
     seleccionada = null;
     modo = null;
-    draft = null;
+    abierto = false;
     confirmandoEliminar = false;
+  }
+
+  /** Escape cierra el drawer. El selector de países del widget de teléfono
+   * (intl-tel-input) también consume Escape mientras está desplegado: en
+   * ese caso el evento es suyo y el panel no se cierra. */
+  function alTeclear(e: KeyboardEvent) {
+    if (e.key !== "Escape" || !abierto) return;
+    if (document.querySelector('.iti__selected-country[aria-expanded="true"]')) return;
+    cerrar();
   }
 
   function reemplazarLocal(actualizada: Reserva) {
@@ -150,7 +168,7 @@
   /** PUT (crear) o PATCH (editar) del borrador — S10, misma UX del iframe
    * pero contra la API autenticada (/api/reservas). */
   async function guardar() {
-    if (!draft || guardando || !usandoAPI) return;
+    if (guardando || !usandoAPI) return;
     guardando = true;
     try {
       const cuerpo = JSON.stringify({
@@ -271,6 +289,9 @@
     await cargarReservas();
     // (2) Polling: todos en la oficina ven cambios sin tocar nada.
     pollTimer = setInterval(cargarReservas, POLL_MS);
+    // Escape cierra el drawer: el listener vive en window porque el foco
+    // puede estar en cualquier campo del formulario.
+    window.addEventListener("keydown", alTeclear);
   });
 
   // Limpieza del polling al desmontar (evita fetches zombis en dev con HMR).
@@ -278,6 +299,7 @@
     clearInterval(pollTimer);
     clearTimeout(toastTimer);
     clearTimeout(confirmarTimer);
+    window.removeEventListener("keydown", alTeclear);
   });
 </script>
 
@@ -297,9 +319,14 @@ los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
       <i class="w-3 h-3 rounded-sm inline-block" style="background: {estiloEstado(estado).bg}"></i>{estiloEstado(estado).label}
     </span>
   {/each}
+  <!-- El panel ya no ocupa una columna: la ayuda va acá, junto a la
+  leyenda (a la derecha la taparía el drawer abierto). -->
+  <span class="ml-1 text-xs text-faint italic">
+    Click en un evento para editarlo · click en un día para crear una reserva.
+  </span>
 </div>
 
-<main class="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+<main class="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
   <div class="flex min-h-0 min-w-0 flex-1 flex-col border border-line bg-surface">
     <CalendarioReservas
     {reservas}
@@ -317,111 +344,140 @@ los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
     />
   </div>
 
-  <aside class="flex w-full shrink-0 flex-col lg:w-80 lg:overflow-y-auto">
-    {#if toast}
-      <div
-        class="rounded-lg px-3 py-2 text-sm {toast.tipo === 'ok' ? 'text-ok-text bg-ok-surface' : 'text-danger-text bg-danger-surface'}"
-        role="status"
-      >{toast.texto}</div>
-    {/if}
-
-    {#if draft}
-      <div class="border border-line p-4 shadow-sm bg-surface">
-        <div class="flex items-baseline justify-between gap-2">
-          <h3 class="text-base font-semibold">
-            {#if modo === "crear"}Nueva reserva{:else}Reserva Nº {seleccionada?.id}{/if}
-          </h3>
-          <button
-            type="button"
-            class="text-xs rounded px-2 py-0.5 border border-line-strong hover:bg-surface-hover text-muted"
-            onclick={cerrar}
-          >Cerrar</button>
-        </div>
-        <form
-          class="mt-3 grid grid-cols-2 gap-3 text-sm"
-          onsubmit={(e) => { e.preventDefault(); guardar(); }}
-        >
-          <label class="col-span-2 flex flex-col gap-1">
-            <span class="text-muted">Nombre</span>
-            <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="text" bind:value={draft.nombre} required />
-          </label>
-          <!-- for= al input tel: un <label> que ENVUELVE al widget
-          reenvía el click del título al primer activable del widget (la
-          banderita) y abre el dropdown — bug reparado. -->
-          <label class="col-span-2 flex flex-col gap-1" for="tel-dashboard">
-            <span class="text-muted">Teléfono</span>
-            <InputTelefono bind:value={draft.telefono} inputId="tel-dashboard" />
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-muted">Fecha</span>
-            <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="date" bind:value={draft.fecha} required />
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-muted">Hora</span>
-            <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="time" bind:value={draft.hora} required />
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-muted">Personas</span>
-            <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="number" min="1" max="200" bind:value={draft.personas} required />
-          </label>
-          <label class="flex flex-col gap-1">
-            <span class="text-muted">Estado</span>
-            <select class="rounded border border-line-strong bg-surface text-fg px-2 py-1" bind:value={draft.estado}>
-              {#each leyenda as e}
-                <option value={e}>{nombreDeEstado(e)}</option>
-              {/each}
-            </select>
-          </label>
-          <label class="col-span-2 flex flex-col gap-1">
-            <span class="text-muted">Detalles</span>
-            <!-- Descripción libre: textarea con alto automático (envuelve
-            el texto y crece con el contenido). maxlength = límite real
-            del backend (app/schemas.py). -->
-            <textarea
-              class="rounded border border-line-strong bg-surface text-fg px-2 py-1 resize-none"
-              rows="1"
-              maxlength="2000"
-              bind:value={draft.detalles}
-              use:autoGrow
-              placeholder="ej. cumpleaños, mesa cerca de la ventana…"
-            ></textarea>
-          </label>
-          <label class="col-span-2 flex items-center gap-2">
-            <input type="checkbox" bind:checked={draft.enviar_recordatorio} />
-            <span class="text-muted">Enviar recordatorio por WhatsApp</span>
-          </label>
-          <div class="col-span-2 flex gap-2">
-            <button
-              type="submit"
-              class="flex-1 rounded bg-brand px-3 py-1.5 font-medium text-on-brand hover:bg-brand-hover disabled:opacity-50"
-              disabled={guardando}
-            >{guardando ? "Guardando…" : modo === "crear" ? "Crear reserva" : "Guardar"}</button>
-            {#if modo === "editar"}
-              <button
-                type="button"
-                class="rounded border px-3 py-1.5 font-medium disabled:opacity-50 {confirmandoEliminar ? 'border-danger bg-danger text-on-brand' : 'border-danger-soft bg-danger-surface text-danger-text hover:bg-danger-soft'}"
-                onclick={eliminar}
-                disabled={guardando}
-              >{confirmandoEliminar ? "¿Seguro? Click de nuevo" : "Eliminar"}</button>
-            {/if}
-          </div>
-        </form>
-        {#if modo === "editar" && seleccionada}
-          <button
-            type="button"
-            class="mt-2 w-full rounded border border-line-strong bg-surface text-fg px-3 py-1.5 text-sm font-medium hover:bg-surface-hover"
-            onclick={() => abrirChat(seleccionada!)}
-          >Abrir chat en Chatwoot</button>
-        {/if}
-      </div>
-    {:else}
-      <p class="text-sm text-faint italic px-1">
-        Click en un evento para editarlo · click en un día para crear una reserva.
-      </p>
-    {/if}
-  </aside>
 </main>
 </div>
+
+<!-- Gestión de reserva: drawer superpuesto, no columna del layout. El
+calendario conserva el ancho completo y el panel entra desde la derecha
+sobre un fondo oscurecido (el patrón del boceto operacional). Montado
+siempre: cerrado queda `inert` (sin foco ni clicks), corrido con
+transform y fuera del árbol de accesibilidad. -->
+<div
+  data-testid="drawer-backdrop"
+  aria-hidden="true"
+  class="fixed inset-0 z-40 bg-black/50 transition-opacity duration-200 {abierto ? 'opacity-100' : 'pointer-events-none opacity-0'}"
+  onclick={cerrar}
+></div>
+
+<div
+  role="dialog"
+  aria-modal="true"
+  aria-label="Gestión de reserva"
+  aria-hidden={!abierto}
+  inert={!abierto}
+  class="fixed top-0 right-0 z-50 flex h-full w-full max-w-[430px] flex-col border-l border-line bg-surface shadow-2xl transition-transform duration-200 ease-out {abierto ? 'translate-x-0' : 'translate-x-full'}"
+>
+  <div class="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+    <div class="min-w-0">
+      <span class="block text-xs font-semibold uppercase tracking-wider text-brand-text">
+        {modo === "crear" ? "Alta de reserva" : `Reserva Nº ${seleccionada?.id ?? ""}`}
+      </span>
+      <h2 class="mt-0.5 truncate text-lg font-semibold text-fg">
+        {modo === "crear" ? "Nueva reserva" : draft.nombre || "Detalle de reserva"}
+      </h2>
+    </div>
+    <button
+      type="button"
+      class="shrink-0 rounded border border-line-strong px-2.5 py-1 text-xs font-medium text-muted hover:bg-surface-hover"
+      onclick={cerrar}
+    >Cerrar</button>
+  </div>
+
+  <form
+    class="flex min-h-0 flex-1 flex-col"
+    onsubmit={(e) => { e.preventDefault(); guardar(); }}
+  >
+    <div class="flex-1 overflow-y-auto px-5 py-4">
+      <div class="grid grid-cols-2 gap-3 text-sm">
+        <label class="col-span-2 flex flex-col gap-1">
+          <span class="text-muted">Nombre</span>
+          <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="text" bind:value={draft.nombre} required />
+        </label>
+        <!-- for= al input tel: un <label> que ENVUELVE al widget
+        reenvía el click del título al primer activable del widget (la
+        banderita) y abre el dropdown — bug reparado. -->
+        <label class="col-span-2 flex flex-col gap-1" for="tel-dashboard">
+          <span class="text-muted">Teléfono</span>
+          <InputTelefono bind:value={draft.telefono} inputId="tel-dashboard" />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-muted">Fecha</span>
+          <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="date" bind:value={draft.fecha} required />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-muted">Hora</span>
+          <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="time" bind:value={draft.hora} required />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-muted">Personas</span>
+          <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="number" min="1" max="200" bind:value={draft.personas} required />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-muted">Estado</span>
+          <select class="rounded border border-line-strong bg-surface text-fg px-2 py-1" bind:value={draft.estado}>
+            {#each leyenda as e}
+              <option value={e}>{nombreDeEstado(e)}</option>
+            {/each}
+          </select>
+        </label>
+        <label class="col-span-2 flex flex-col gap-1">
+          <span class="text-muted">Detalles</span>
+          <!-- Descripción libre: textarea con alto automático (envuelve
+          el texto y crece con el contenido). maxlength = límite real
+          del backend (app/schemas.py). -->
+          <textarea
+            class="rounded border border-line-strong bg-surface text-fg px-2 py-1 resize-none"
+            rows="1"
+            maxlength="2000"
+            bind:value={draft.detalles}
+            use:autoGrow={draft.detalles}
+            placeholder="ej. cumpleaños, mesa cerca de la ventana…"
+          ></textarea>
+        </label>
+        <label class="col-span-2 flex items-center gap-2">
+          <input type="checkbox" bind:checked={draft.enviar_recordatorio} />
+          <span class="text-muted">Enviar recordatorio por WhatsApp</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Acciones fijas al pie: el formulario scrollea arriba, los botones
+    no se van con el scroll. -->
+    <div class="shrink-0 space-y-2 border-t border-line px-5 py-4">
+      <div class="flex gap-2">
+        <button
+          type="submit"
+          class="flex-1 rounded bg-brand px-3 py-2 font-medium text-on-brand hover:bg-brand-hover disabled:opacity-50"
+          disabled={guardando}
+        >{guardando ? "Guardando…" : modo === "crear" ? "Crear reserva" : "Guardar"}</button>
+        {#if modo === "editar"}
+          <button
+            type="button"
+            class="rounded border px-3 py-2 font-medium disabled:opacity-50 {confirmandoEliminar ? 'border-danger bg-danger text-on-brand' : 'border-danger-soft bg-danger-surface text-danger-text hover:bg-danger-soft'}"
+            onclick={eliminar}
+            disabled={guardando}
+          >{confirmandoEliminar ? "¿Seguro? Click de nuevo" : "Eliminar"}</button>
+        {/if}
+      </div>
+      {#if modo === "editar" && seleccionada}
+        <button
+          type="button"
+          class="w-full rounded border border-line-strong bg-surface text-fg px-3 py-2 text-sm font-medium hover:bg-surface-hover"
+          onclick={() => abrirChat(seleccionada!)}
+        >Abrir chat en Chatwoot</button>
+      {/if}
+    </div>
+  </form>
+</div>
+
+<!-- Aviso único y efímero: fijo abajo a la izquierda (arriba del engranaje)
+para no quedar tapado por el drawer. -->
+{#if toast}
+  <div
+    class="fixed bottom-4 left-20 z-[60] max-w-[min(24rem,calc(100vw-6rem))] rounded-lg border border-line px-3 py-2 text-sm shadow-md {toast.tipo === 'ok' ? 'text-ok-text bg-ok-surface' : 'text-danger-text bg-danger-surface'}"
+    role="status"
+  >{toast.texto}</div>
+{/if}
 
 <!-- S8 (L10): icono de engranaje, lado izquierdo abajo → /settings -->
 <a

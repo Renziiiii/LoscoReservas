@@ -177,6 +177,12 @@ test("dashboard: screenshots claro y oscuro del panel con el widget", async ({ p
   await page.goto("/static/calendar/index.html");
   await page.locator(`[data-date='${RESERVA.fecha}']`).click();
   await expect(page.locator(".iti")).toBeVisible();
+  // El drawer entra con una transición de 200 ms: esperar a que termine
+  // antes de capturar, si no la foto sale a mitad de camino.
+  await page.waitForFunction(() => {
+    const drawer = document.querySelector('[role="dialog"]');
+    return !!drawer && drawer.getBoundingClientRect().right <= window.innerWidth + 0.5;
+  });
   await page.screenshot({ path: "e2e/artifacts/panel-claro.png" });
 
   await page.evaluate(() => document.documentElement.classList.add("dark"));
