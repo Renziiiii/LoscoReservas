@@ -49,8 +49,9 @@ test("dashboard: widget con +54 fijo y el POST lleva E.164", async ({ page }) =>
   });
 
   await page.goto("/static/calendar/index.html");
-  // El panel "Nueva reserva" se abre con un click en un día del mes (el
-  // 21 del mes en curso: la vista inicial es ese mes).
+  // El panel "Nueva reserva" se abre con un click en un día del mes. La
+  // vista inicial es Resumen Diario (resumen-diario S3): navegar a Mes.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${RESERVA.fecha}']`).click();
   // El título del panel (el botón "+ Nueva reserva" también matchea el texto).
   await expect(page.getByRole("heading", { name: "Nueva reserva" })).toBeVisible();
@@ -77,6 +78,9 @@ test("dashboard: widget con +54 fijo y el POST lleva E.164", async ({ page }) =>
 test("dashboard: el selector de países cambia el dial code", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/static/calendar/index.html");
+  // La vista inicial es Resumen Diario (resumen-diario S3): navegar a
+  // Mes para llegar al calendario.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${RESERVA.fecha}']`).click();
 
   const widget = page.locator(".iti");
@@ -175,6 +179,9 @@ test("iframe: contacto con teléfono pre-carga E.164 y bandera AR", async ({ pag
 test("dashboard: screenshots claro y oscuro del panel con el widget", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/static/calendar/index.html");
+  // La vista inicial es Resumen Diario (resumen-diario S3): navegar a
+  // Mes para abrir el alta desde el calendario.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${RESERVA.fecha}']`).click();
   await expect(page.locator(".iti")).toBeVisible();
   // El drawer entra con una transición de 200 ms: esperar a que termine
@@ -226,6 +233,9 @@ test("dashboard: editar permite cambiar el teléfono (PATCH con E.164)", async (
 test("dashboard: el foco abraza la caja del widget como en los demas inputs", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/static/calendar/index.html");
+  // La vista inicial es Resumen Diario (resumen-diario S3): navegar a
+  // Mes para abrir el alta desde el calendario.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${RESERVA.fecha}']`).click();
   await page.locator(".iti").waitFor();
 
@@ -249,6 +259,9 @@ test("dashboard: el foco abraza la caja del widget como en los demas inputs", as
 test("dashboard: clic en el titulo Telefono NO abre el selector de paises", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/static/calendar/index.html");
+  // La vista inicial es Resumen Diario (resumen-diario S3): navegar a
+  // Mes para abrir el alta desde el calendario.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${RESERVA.fecha}']`).click();
   await page.locator(".iti").waitFor();
 

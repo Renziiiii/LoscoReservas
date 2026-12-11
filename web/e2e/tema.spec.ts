@@ -18,6 +18,18 @@ async function mockDashboardApi(page: Page) {
   await page.route("**/api/sectores*", (route) => route.fulfill({ json: [] }));
 }
 
+/** Recorrido compartido (el mismo helper para las dos pasadas): cuenta
+ * los elementos bajo `main` que quedaron con fondo blanco. Se corre
+ * sobre el panel nuevo "Resumen Diario" (vista inicial, resumen-diario
+ * S3) y después sobre el calendario FullCalendar (vista Mes). */
+async function blancosBajoMain(page: Page): Promise<number> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("main *")].filter(
+      (el) => getComputedStyle(el).backgroundColor === "rgb(255, 255, 255)",
+    ).length,
+  );
+}
+
 test.describe("sistema en modo oscuro", () => {
   test.use({ colorScheme: "dark" });
 
@@ -25,22 +37,26 @@ test.describe("sistema en modo oscuro", () => {
     await mockDashboardApi(page);
     await page.goto("/static/calendar/index.html");
 
+    // Pasada 1 — el panel nuevo (vista inicial): la aserción de cero
+    // fondos blancos bajo `main` corre sobre el Resumen Diario montado.
+    await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toBeVisible();
+    expect(await blancosBajoMain(page)).toBe(0);
+
+    // Pasada 2 — el calendario: navegamos a Mes y repetimos el recorrido
+    // sobre FullCalendar, con sus aserciones originales intactas.
+    await page.getByRole("tab", { name: "Mes" }).click();
     const estado = await page.evaluate(() => {
       const celda = document.querySelector("[data-date]") as HTMLElement;
-      const blancos = [...document.querySelectorAll<HTMLElement>("main *")].filter(
-        (el) => getComputedStyle(el).backgroundColor === "rgb(255, 255, 255)",
-      );
       return {
         claseHtml: document.documentElement.className,
         esquema: document.documentElement.dataset.colorScheme ?? "",
-        fondosBlancos: blancos.length,
         colorDia: getComputedStyle(celda).color,
       };
     });
 
     expect(estado.claseHtml).toContain("dark");
     expect(estado.esquema).toBe("dark");
-    expect(estado.fondosBlancos).toBe(0);
+    expect(await blancosBajoMain(page)).toBe(0);
     expect(estado.colorDia).toBe("rgb(255, 255, 255)");
   });
 

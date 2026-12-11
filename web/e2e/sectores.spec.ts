@@ -63,6 +63,10 @@ test("dashboard: Ubicación está deshabilitada sin sector y se filtra por el se
 }) => {
   await mockDashboardApi(page);
   await page.goto("/static/calendar/index.html");
+  // resumen-diario (T5): la vista inicial es Resumen Diario (S3); el
+  // click en un día del calendario vive en la vista Mes — y navegar
+  // evita además la colisión de "Filtrar por sector" del panel nuevo.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${HOY}']`).click();
   await expect(page.getByRole("heading", { name: "Nueva reserva" })).toBeVisible();
 
@@ -108,6 +112,9 @@ test("dashboard: crear reserva manda el par sector/ubicacion en el body del POST
   });
 
   await page.goto("/static/calendar/index.html");
+  // La vista inicial es Resumen Diario (resumen-diario S3): navegar a
+  // Mes para llegar al calendario.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${HOY}']`).click();
 
   await llenarTelefono(page);
@@ -134,6 +141,9 @@ test("dashboard: cambiar de sector limpia la ubicación que ya no pertenece", as
   });
 
   await page.goto("/static/calendar/index.html");
+  // La vista inicial es Resumen Diario (resumen-diario S3): navegar a
+  // Mes para llegar al calendario.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${HOY}']`).click();
 
   const sector = page.getByLabel("Sector");
@@ -170,6 +180,9 @@ test("dashboard: sin sector elegido el POST manda null y null", async ({ page })
   });
 
   await page.goto("/static/calendar/index.html");
+  // La vista inicial es Resumen Diario (resumen-diario S3): navegar a
+  // Mes para llegar al calendario.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${HOY}']`).click();
 
   await llenarTelefono(page);
@@ -196,6 +209,10 @@ test("dashboard: editar una reserva existente carga su sector y ubicación", asy
   });
 
   await page.goto("/static/calendar/index.html");
+  // La vista inicial es Resumen Diario (resumen-diario S3): el evento
+  // queda en el calendario, así que navegamos a Mes. Navegar evita
+  // además la colisión de "Filtrar por sector" del panel nuevo.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.getByText("Ana Ruiz").first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
 

@@ -39,6 +39,9 @@ async function mockDashboardApi(page: Page, reservas: unknown[] = [RESERVA]) {
 test("dashboard: el drawer se superpone sin robarle ancho al calendario", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/static/calendar/index.html");
+  // resumen-diario (T5): la vista inicial es Resumen Diario (S3); lo
+  // que se mide acá es la columna del calendario → navegar a Mes.
+  await page.getByRole("tab", { name: "Mes" }).click();
 
   // La columna del calendario, antes de abrir nada.
   const columna = page.locator("main > div").first();
@@ -75,6 +78,9 @@ test("dashboard: el drawer se superpone sin robarle ancho al calendario", async 
 test("dashboard: Escape y click en el fondo cierran el drawer", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/static/calendar/index.html");
+  // resumen-diario (T5): la vista inicial es Resumen Diario (S3); la
+  // reapertura por click en un día vive en el calendario → navegar a Mes.
+  await page.getByRole("tab", { name: "Mes" }).click();
 
   const drawer = page.getByRole("dialog");
   const fondo = page.getByTestId("drawer-backdrop");

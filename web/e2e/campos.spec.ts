@@ -72,6 +72,9 @@ test("dashboard: crear reserva manda sena_abonada y motivo en el body del POST",
   });
 
   await page.goto("/static/calendar/index.html");
+  // resumen-diario (T5): la vista inicial es Resumen Diario (S3); el
+  // alta por click en un día vive en el calendario → navegar a Mes.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${HOY}']`).click();
   await expect(page.getByRole("heading", { name: "Nueva reserva" })).toBeVisible();
 
@@ -137,6 +140,9 @@ test("dashboard: seña y motivo vacíos viajan como null en el POST (nunca \"\")
   });
 
   await page.goto("/static/calendar/index.html");
+  // resumen-diario (T5): la vista inicial es Resumen Diario (S3); el
+  // alta por click en un día vive en el calendario → navegar a Mes.
+  await page.getByRole("tab", { name: "Mes" }).click();
   await page.locator(`[data-date='${HOY}']`).click();
   await expect(page.getByRole("heading", { name: "Nueva reserva" })).toBeVisible();
 
