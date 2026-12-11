@@ -82,6 +82,26 @@ elegí una plantilla sin variables; si tiene variables, Meta rechaza el envío.<
       interactuar. Con 0 el requisito está desactivado y siempre se envía.</span>
   </label>
 
+  <h2 class="mb-2 text-base font-semibold">Resumen diario</h2>
+  <label class="mb-3 flex flex-col gap-1 text-sm text-muted">Aforo del salón
+    <input type="number" name="aforo" min="1" max="5000" step="1" required
+      class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-fg focus:outline-2 focus:-outline-offset-1 focus:outline-brand"
+      value="{{ values.aforo if values.aforo is defined else config.aforo }}">
+    {% if errors.aforo %}<span class="rounded-lg bg-danger-surface px-3 py-1.5 text-sm text-danger-text">{{ errors.aforo }}</span>{% endif %}
+    <span class="text-sm text-muted">Capacidad total del salón: alimenta el porcentaje y el “de N cap.” del Resumen Diario.</span>
+  </label>
+  <label class="mb-3 flex flex-col gap-1 text-sm text-muted">Estado que asigna «Marcar llegada»
+    <select name="estado_llegada"
+      class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-fg focus:outline-2 focus:-outline-offset-1 focus:outline-brand">
+      <option value="">Sin configurar</option>
+      {% for estado in estados %}
+      <option value="{{ estado.slug }}" {% if estado.slug == (values.estado_llegada if values.estado_llegada is defined else config.estado_llegada) %}selected{% endif %}>{{ estado.nombre }}</option>
+      {% endfor %}
+    </select>
+    {% if errors.estado_llegada %}<span class="rounded-lg bg-danger-surface px-3 py-1.5 text-sm text-danger-text">{{ errors.estado_llegada }}</span>{% endif %}
+    <span class="text-sm text-muted">Estado que asigna el botón «Marcar llegada» del Resumen Diario: mientras esté sin configurar, el panel oculta la acción de llegada.</span>
+  </label>
+
   <p id="plantillas-estado" class="mb-3 text-sm text-muted">Cargando plantillas de Chatwoot…</p>
   <script>
     function activarSelector(selectId, inputId, items, opciones) {

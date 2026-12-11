@@ -36,6 +36,14 @@ class Configuracion(Base):
     # ago, the engine skips the template and leaves a private note instead.
     # 0 disables the requirement (historical behavior).
     horas_sin_interaccion: Mapped[int] = mapped_column(Integer, default=0)
+    # resumen-diario S6: seats of the venue — the daily summary reads
+    # "76% de 120 cap." from here. 120 is the value the operational board
+    # was drawn with; it is edited in /ajustes, never an env var.
+    aforo: Mapped[int] = mapped_column(Integer, default=120)
+    # resumen-diario S5: estado (tag) that the "Marcar llegada" action of the
+    # daily summary assigns. NULL = not configured, and the dashboard then
+    # hides the action instead of guessing a state.
+    estado_llegada: Mapped[str | None] = mapped_column(String(60), default=None)
 
 
 class EstadoReserva(Base):

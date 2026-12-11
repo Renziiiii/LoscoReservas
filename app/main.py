@@ -10,6 +10,8 @@ from sqlalchemy.orm import sessionmaker
 
 from app import models  # noqa: F401 — registers models on Base before create_all
 from app.ajustes import (
+    _asegurar_columna_aforo,
+    _asegurar_columna_estado_llegada,
     _asegurar_columna_etiqueta,
     _asegurar_columna_horas_sin_interaccion,
     _asegurar_columna_tag_disparadora,
@@ -55,6 +57,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _asegurar_columna_etiqueta(engine)
         _asegurar_columna_tag_disparadora(engine)
         _asegurar_columna_horas_sin_interaccion(engine)
+        # resumen-diario S5/S6: arrival tag and hall capacity.
+        _asegurar_columna_aforo(engine)
+        _asegurar_columna_estado_llegada(engine)
         asegurar_columnas_reserva(engine)
         asegurar_estados(engine, settings)
         from app.estados import backfill_colores
