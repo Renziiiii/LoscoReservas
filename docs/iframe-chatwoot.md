@@ -20,7 +20,9 @@ Endpoints (todos autorizados por la **clave de embed**):
 
 | Endpoint | Uso |
 | --- | --- |
-| `/iframe/app?key=K` | La página que se configura como Dashboard App (incluye el formulario de alta/edición/baja, T9/T10) |
+| `/iframe/calendario?key=K` | La página que se configura como **Dashboard App** hoy: calendario con el panel de alta/edición/baja en un overlay superpuesto (S5, sector-ubicacion) |
+| `/iframe/app?key=K` | Página vieja con el formulario inline (T9/T10). Sigue servida por compatibilidad, pero ya **no** es la URL configurada en Chatwoot |
+| `GET /iframe/sectores.json?key=K` | Sectores con sus ubicaciones anidadas, para los selects Sector → Ubicación |
 | `GET /iframe/reservas.json?tel=...&key=K` | Datos JSON que consume esa página |
 | `POST /iframe/reservas.json?key=K` | Alta de reserva desde la pestaña (misma validación que la API) |
 | `PATCH /iframe/reservas/{id}.json?key=K` | Edición parcial de una reserva desde la pestaña |
@@ -69,7 +71,7 @@ producción).
 
 1. Andá a **Settings → Integrations → Dashboard apps → Configure**.
 2. Nombre: `Reservas Losco`. URL:
-   `https://reservas.tudominio/iframe/app?key=<tu clave>`.
+   `https://reservas.tudominio/iframe/calendario?key=<tu clave>`.
 3. Guardá. Al abrir una conversación aparece una pestaña "Reservas Losco"
    con las reservas del contacto (ordenadas por fecha y hora).
 
