@@ -197,8 +197,11 @@ def test_tags_page_un_form_un_boton_eliminar_por_tarjeta(client):
     eliminar también en las tarjetas base."""
     html = client.get("/ajustes/tags").text
     assert html.count('action="/ajustes/tags/guardar"') == 1
-    assert 'formaction="/ajustes/tags/confirmada/eliminar"' in html
-    assert 'formaction="/ajustes/tags/pendiente/eliminar"' in html
+    # Cada Eliminar pertenece a su propio form (ver el test de Enter de
+    # abajo): si fuera submit del form principal, Enter en un nombre borraría.
+    assert 'action="/ajustes/tags/confirmada/eliminar"' in html
+    assert 'action="/ajustes/tags/pendiente/eliminar"' in html
+    assert 'form="eliminar-tag-' in html
     # design-tokens S5: el select lleva utilities además del hook JS.
     assert re.search(r'<select[^>]*class="[^"]*sel-etiqueta', html)
     assert 'name="nombre_confirmada"' in html
@@ -273,3 +276,16 @@ def test_guardar_color_invalido_rechazado(client):
     assert "error" in resp.headers.get("location", "")
     estados = {row["slug"]: row for row in client.get("/api/estados").json()}
     assert estados["pendiente"]["color"] != "<script>"
+
+
+def test_enter_en_un_nombre_de_tag_no_dispara_eliminar(client):
+    """Bug reportado (mismo caso que Sectores): con `formaction` dentro del
+    form de guardado, Enter en un input hacía implicit submission con el
+    PRIMER submit (Eliminar) y pedía confirmación para borrar el estado.
+    Regla: el único submit del form principal es Guardar."""
+    html = client.get("/ajustes/tags").text
+    principal = html.split('action="/ajustes/tags/guardar"', 1)[1].split("</form>", 1)[0]
+    assert "formaction=" not in principal
+    assert "formmethod=" not in principal
+    assert 'form="eliminar-tag-' in principal
+    assert 'id="eliminar-tag-' in html

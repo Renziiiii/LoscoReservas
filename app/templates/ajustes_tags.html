@@ -50,7 +50,7 @@ solo: editá todas las tarjetas y apretá Guardar al final.</p>
       </label>
     </div>
     <button class="mt-3 inline-flex cursor-pointer items-center rounded-lg border border-line-strong bg-surface px-3.5 py-1.5 font-medium text-danger hover:bg-surface-hover" type="submit"
-      formaction="/ajustes/tags/{{ estado.slug }}/eliminar" formmethod="post"
+      form="eliminar-tag-{{ estado.slug }}"
       onclick="return confirm('¿Eliminar el estado {{ estado.nombre }}?')">Eliminar</button>
   </fieldset>
   {% endfor %}
@@ -80,6 +80,15 @@ solo: editá todas las tarjetas y apretá Guardar al final.</p>
   <p id="etiquetas-tags-estado" class="mb-3 text-sm text-muted">Cargando etiquetas de la cuenta…</p>
   <button class="inline-flex cursor-pointer items-center rounded-lg bg-brand px-3.5 py-1.5 font-medium text-on-brand hover:bg-brand-hover" type="submit">Guardar</button>
 </form>
+
+{# Mismo arreglo que /ajustes/sectores: cada Eliminar se asocia a su propio
+   <form> vacío con el atributo `form` del botón. Con `formaction` dentro del
+   form de guardado, Enter en cualquier input hacía implicit submission con
+   el PRIMER submit (Eliminar) y pedía confirmación para borrar el estado. #}
+{% for estado in estados %}
+<form id="eliminar-tag-{{ estado.slug }}" method="post"
+  action="/ajustes/tags/{{ estado.slug }}/eliminar"></form>
+{% endfor %}
 <script>
   var OPCION_VACIA = '(vacío = no sincronizar)';
 
