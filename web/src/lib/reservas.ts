@@ -28,6 +28,10 @@ export interface Reserva {
   /** T3: slugs de sector/ubicación (NULL en la base cuando no hay). */
   sector?: string | null;
   ubicacion?: string | null;
+  /** S8/S9/S10 (sector-ubicacion): seña en pesos enteros y motivo corto.
+   * NULL = sin seña / sin motivo. Los agrega el backend de T7. */
+  sena_abonada?: number | null;
+  motivo?: string | null;
   enviar_recordatorio?: boolean;
   planta?: Planta;
 }
