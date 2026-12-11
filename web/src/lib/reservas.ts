@@ -98,6 +98,32 @@ const PALETA: { bg: string; border: string }[] = [
   { bg: "#ec4899", border: "#db2777" }, // pink
 ];
 
+/** Paleta fija de sectores para el Resumen Diario (resumen-diario T4):
+ * el color depende de la POSICIÓN del sector en el orden configurado —
+ * determinista y estable aunque el usuario renombre un sector. */
+const PALETA_SECTORES = [
+  "#5b5bd6", // 1º violeta
+  "#ffc53d", // 2º ámbar
+  "#12a594", // 3º teal
+  "#f76b15", // 4º naranja
+  "#e54666", // 5º rosa
+  "#0ea5e9", // 6º cielo
+  "#a855f7", // 7º violeta
+  "#14b8a6", // 8º turquesa
+];
+
+/** Gris apagado para "Sin asignar" en la leyenda y la barra de sectores
+ * del panel del Resumen Diario (T4). */
+export const COLOR_SIN_ASIGNAR = "#71717a";
+
+/** Mapa slug → color por posición en el orden configurado; si hubiera
+ * más sectores que colores, la paleta cicla. */
+export function coloresDeSectores(sectores: { slug: string }[]): Map<string, string> {
+  const mapa = new Map<string, string>();
+  sectores.forEach((s, i) => mapa.set(s.slug, PALETA_SECTORES[i % PALETA_SECTORES.length]));
+  return mapa;
+}
+
 let configurados: EstadoConfig[] | null = null;
 
 /** Sectores configurados; arranca vacío (vacío = sin sectores, no error). */

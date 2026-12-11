@@ -33,6 +33,12 @@
     onEventResize?: (r: Reserva, nuevaHoraFin: string) => void;
     /** Cambió el rango visible (navegación o cambio de vista). */
     onDatesSet?: (inicioISO: string, finISO: string) => void;
+    /** Vista pedida por el selector del header (resumen-diario T3):
+     * `multiMonthYear | dayGridMonth | timeGridWeek | timeGridDay |
+     * listWeek`. En el primer render arma el initialView; después, el
+     * $effect aplica los cambios con `cal.changeView()` (sin recrear
+     * el calendario). Vacío = dayGridMonth. */
+    vista?: string;
   }
 
   let {
@@ -44,6 +50,7 @@
     onEventDrop,
     onEventResize,
     onDatesSet,
+    vista = "",
   }: Props = $props();
 
   let cal = $state<Calendar>();
@@ -103,13 +110,15 @@
     plugins: [dayGridPlugin, timeGridPlugin, multiMonthPlugin, listPlugin, interactionPlugin, formaThemePlugin],
     locales: [esLocale],
     locale: "es",
-    initialView: "dayGridMonth",
+    // Vista inicial = la que pide el selector del header (T3); el default
+    // del calendario suelto sigue siendo el mes.
+    initialView: vista || "dayGridMonth",
     headerToolbar: {
       left: "prev,next today",
       center: "title",
-      right: "multiMonthYear,dayGridMonth,timeGridWeek,timeGridDay,listWeek",
+      // T3 (resumen-diario): los botones de vista se mudaron al header
+      // del dashboard — FullCalendar conserva sólo prev/next/Hoy + título.
     },
-    buttonText: { today: "Hoy", year: "Año", month: "Mes", week: "Semana", day: "Día", list: "Lista" },
     // L14: alto fijo — el calendario ocupa el alto restante de la pantalla
     // y scrollea por dentro (mismo criterio que el iframe), nada se sale
     // del viewport.
@@ -222,6 +231,15 @@
   // Sincroniza los eventos sin recrear el calendario (opción "live").
   $effect(() => {
     if (cal) cal.setOption("events", $state.snapshot(events) as any);
+  });
+
+  // T3 (resumen-diario): cambios de vista del selector del header —
+  // `changeView` sobre la instancia viva, sin recrear. En el primer
+  // render ya arranca en la vista pedida (initialView). La guarda evita
+  // re-correr la misma vista (changeView con la actual re-renderiza).
+  $effect(() => {
+    void vista;
+    if (cal && vista && cal.view.type !== vista) cal.changeView(vista);
   });
 </script>
 

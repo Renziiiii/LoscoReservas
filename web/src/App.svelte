@@ -14,6 +14,7 @@
     type SectorConfig,
   } from "./lib/reservas";
   import CalendarioReservas from "./lib/CalendarioReservas.svelte";
+  import ResumenDiario from "./lib/ResumenDiario.svelte";
   import { autoGrow } from "./lib/autoGrow";
   import InputTelefono from "./lib/InputTelefono.svelte";
   // Look vanilla de FullCalendar (como los demos): theme forma + paleta blue.
@@ -63,6 +64,26 @@
   let guardando = $state(false);
   /** Baja en dos clicks, sin window.confirm (mismo criterio del iframe). */
   let confirmandoEliminar = $state(false);
+
+  // --- resumen-diario (T3/T4): vistas del header + ajustes ---
+
+  /** Vista activa según el selector del header. `Resumen Diario` abre
+   * por defecto (S3); las otras cinco son vistas de FullCalendar. */
+  type Vista = "resumen" | "multiMonthYear" | "dayGridMonth" | "timeGridWeek" | "timeGridDay" | "listWeek";
+  const VISTAS: { id: Vista; label: string }[] = [
+    { id: "resumen", label: "Resumen Diario" },
+    { id: "multiMonthYear", label: "Año" },
+    { id: "dayGridMonth", label: "Mes" },
+    { id: "timeGridWeek", label: "Semana" },
+    { id: "timeGridDay", label: "Día" },
+    { id: "listWeek", label: "Agenda" },
+  ];
+  let vista = $state<Vista>("resumen");
+  /** Aforo configurable (S6): alimenta `N%` y `de M cap.` del panel.
+   * 120 = fallback, igual que el seed del backend, si el fetch falla. */
+  let aforo = $state(120);
+  /** Estado que asigna "Marcar llegada" (S5); null = sin acción. */
+  let estadoLlegada = $state<string | null>(null);
   let confirmarTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Aviso único y efímero, como en el iframe. */
@@ -199,6 +220,20 @@
     if (draft.ubicacion && !vigente) draft.ubicacion = "";
   }
 
+  /** T3 (resumen-diario S3/S4): cambio de vista desde el selector del
+   * header. Volver al Resumen Diario limpia el rango del calendario
+   * para que el próximo fetch (y el polling) traiga TODAS las reservas
+   * — el panel necesita el día completo aunque el calendario esté
+   * desmontado o su rango visible esté lejos. */
+  function cambiarVista(nueva: Vista) {
+    if (nueva === vista) return;
+    vista = nueva;
+    if (nueva === "resumen") {
+      rangoActual = null;
+      cargarReservas();
+    }
+  }
+
   /** PUT (crear) o PATCH (editar) del borrador — S10, misma UX del iframe
    * pero contra la API autenticada (/api/reservas). */
   async function guardar() {
@@ -324,6 +359,28 @@
     }
   }
 
+  /** S5: "Marcar llegada" — asigna el estado configurado en Ajustes
+   * (`estado_llegada`) al PATCH y reemplaza la reserva localmente, con
+   * el mismo aviso efímero de la edición. */
+  async function marcarLlegada(r: Reserva) {
+    if (!usandoAPI || !estadoLlegada) return;
+    try {
+      const res = await fetch(`/api/reservas/${r.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado: estadoLlegada }),
+      });
+      if (res.ok) {
+        avisar(`llegada marcada · ${r.nombre}`);
+        reemplazarLocal(await res.json());
+      } else {
+        avisar(`no se pudo marcar la llegada de ${r.nombre} (${res.status})`, "err");
+      }
+    } catch {
+      avisar("sin conexión con la API", "err");
+    }
+  }
+
   function hhmm(h: string): string {
     return h.slice(0, 5);
   }
@@ -335,6 +392,18 @@
     // T3: la lista de sectores alimenta los selects Sector → Ubicación;
     // si falla el fetch, quedan sólo con "Sin asignar".
     if (await cargarSectores("/api/sectores")) sectores = sectoresConfigurados();
+    // resumen-diario (T4): aforo y estado_llegada del GET /api/ajustes.
+    // Sin la API, quedan los fallbacks (120 / sin estado).
+    try {
+      const res = await fetch("/api/ajustes");
+      if (res.ok) {
+        const a = await res.json();
+        if (typeof a.aforo === "number" && a.aforo > 0) aforo = a.aforo;
+        if (typeof a.estado_llegada === "string" && a.estado_llegada) estadoLlegada = a.estado_llegada;
+      }
+    } catch {
+      // fallback: aforo 120 / estadoLlegada null (S6/S5)
+    }
     await cargarReservas();
     // (2) Polling: todos en la oficina ven cambios sin tocar nada.
     pollTimer = setInterval(cargarReservas, POLL_MS);
@@ -356,9 +425,29 @@
 por dentro de cada columna; nada se sale del viewport. Sin padding ni gap:
 los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
 <div class="flex h-screen flex-col overflow-hidden">
-<header class="flex items-baseline gap-3 px-5 py-3 border-b border-line">
+<header class="flex flex-wrap items-center gap-3 px-5 py-2.5 border-b border-line">
   <span class="text-xl font-semibold tracking-wide">Losco</span>
   <span class="text-sm text-muted">Reservas</span>
+  <!-- resumen-diario T3 (S1): selector de vistas al lado de la marca —
+  segmented control con pestañas redondeadas, la activa con tinte brand.
+  Visto: cada pestaña es un <button role="tab"> con aria-selected. -->
+  <nav
+    role="tablist"
+    aria-label="Vistas"
+    class="ml-1 flex items-center gap-0.5 rounded border border-line bg-surface p-0.5"
+  >
+    {#each VISTAS as v (v.id)}
+      <button
+        role="tab"
+        type="button"
+        aria-selected={vista === v.id}
+        class="rounded px-2.5 py-1 text-xs font-medium {vista === v.id
+          ? 'bg-brand-soft text-brand-text'
+          : 'text-muted hover:bg-surface-hover hover:text-fg'}"
+        onclick={() => cambiarVista(v.id)}
+      >{v.label}</button>
+    {/each}
+  </nav>
   <span class="ml-auto text-xs font-medium rounded-full px-2.5 py-1 bg-brand-soft text-brand-text">{fuente}</span>
 </header>
 
@@ -376,23 +465,42 @@ los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
 </div>
 
 <main class="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col border border-line bg-surface">
-    <CalendarioReservas
-    {reservas}
-    estados={leyenda}
-    onDatesSet={(inicio, fin) => {
-      // (1) Refetch al navegar: cada cambio de vista/fecha trae el rango fresco.
-      rangoActual = { inicio, fin };
-      cargarReservas();
-    }}
-    onDateClick={(f) => abrirCrear(f)}
-    onDateSelect={(ini) => abrirCrear(ini)}
-    onEventClick={(r) => abrir(r)}
-    onEventDrop={(r, f, h) => reprogramar(r.id, f, h)}
-    onEventResize={(r, h) => avisar(`la reserva no tiene hora de fin: ${r.nombre} termina ${h} (sin persistir)`, "err")}
-    />
-  </div>
-
+  {#if vista === "resumen"}
+    <!-- resumen-diario (T4): panel del artboard 01 · Resumen Diario -->
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto p-5">
+      <div class="mx-auto w-full max-w-[1440px]">
+        <ResumenDiario
+          {reservas}
+          estados={leyenda}
+          {sectores}
+          {aforo}
+          estadoLlegada={estadoLlegada}
+          onAbrir={(r) => abrir(r)}
+          onMarcarLlegada={(r) => marcarLlegada(r)}
+        />
+      </div>
+    </div>
+  {:else}
+    <!-- Las cinco vistas del calendario: la vista la aplica el propio
+    componente (initialView al montar + changeView en cambios, T3). -->
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col border border-line bg-surface">
+      <CalendarioReservas
+      {reservas}
+      estados={leyenda}
+      vista={vista}
+      onDatesSet={(inicio, fin) => {
+        // (1) Refetch al navegar: cada cambio de vista/fecha trae el rango fresco.
+        rangoActual = { inicio, fin };
+        cargarReservas();
+      }}
+      onDateClick={(f) => abrirCrear(f)}
+      onDateSelect={(ini) => abrirCrear(ini)}
+      onEventClick={(r) => abrir(r)}
+      onEventDrop={(r, f, h) => reprogramar(r.id, f, h)}
+      onEventResize={(r, h) => avisar(`la reserva no tiene hora de fin: ${r.nombre} termina ${h} (sin persistir)`, "err")}
+      />
+    </div>
+  {/if}
 </main>
 </div>
 
