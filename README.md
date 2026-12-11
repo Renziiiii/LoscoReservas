@@ -12,6 +12,21 @@ dentro de Chatwoot (que sirve WhatsApp, Instagram y Messenger).
   (documentación OpenAPI interactiva en `/docs`).
 - **Dashboard admin** server-rendered (Jinja2 + HTMX): login, lista con
   filtros, alta/edición/baja.
+- **Dashboard operacional** (`/`, SPA Svelte servida por la app): abre en
+  **Resumen Diario** — fecha de servicio con día anterior/siguiente, total
+  de reservas del día con la suma de señas y el conteo de llegadas, y
+  cantidad de personas contra el aforo configurado, con barra y leyenda por
+  sector. Debajo, "Detalles de cada reserva" con filtro por estado y por
+  sector, buscador (cliente, mesa, seña o nota) y el botón "Marcar llegada".
+  El selector de vistas del header cambia entre Resumen Diario y
+  Año/Mes/Semana/Día/Agenda (el calendario conserva sólo anterior/siguiente/
+  Hoy + título); click en un día sigue abriendo el alta de reserva. Las
+  reservas canceladas se listan atenuadas y no suman al aforo ni al conteo
+  de llegadas.
+- **Aforo y estado de llegada** (Ajustes → Resumen diario): aforo del salón
+  (default 120) que alimenta el porcentaje “N% … de M cap.” y la etiqueta
+  (estado) que asigna “Marcar llegada”; sin estado configurado el panel
+  oculta la acción y el conteo de llegadas pasa a no mostrarse.
 - **Mensajería automatizada** (regla de Valen): T-48h confirmación de la
   reserva y el mismo día entre 17:00 y 18:00 confirmación de invitados
   (horas y plantillas se configuran en el panel, `/ajustes`, sin reiniciar
