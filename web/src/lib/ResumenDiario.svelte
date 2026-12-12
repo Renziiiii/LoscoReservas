@@ -265,10 +265,6 @@
       .sort((a, b) => a.hora.localeCompare(b.hora) || a.nombre.localeCompare(b.nombre, "es"));
   });
 
-  const selloVisibles = $derived(
-    `${visibles.length} ${visibles.length === 1 ? "visible" : "visibles"}`,
-  );
-
   function hhmm(h: string): string {
     return h.slice(0, 5);
   }
@@ -426,9 +422,6 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
     <div class="flex items-center gap-2.5">
       <span class="h-4 w-0.5 rounded-sm bg-brand" data-testid="acento" aria-hidden="true"></span>
       <h2 class="text-xs font-semibold uppercase tracking-wider text-fg">Detalles de cada reserva</h2>
-      <span class="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted" data-testid="contador-visible">
-        {selloVisibles}
-      </span>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <select

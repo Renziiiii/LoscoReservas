@@ -148,6 +148,11 @@ function ajustes(estadoLlegada: string | null) {
   };
 }
 
+/** Filas de reserva visibles en el panel. El badge "N visibles" salió de
+ * la UI: la lista misma es la fuente de verdad de cuántas se ven. */
+const filas = (page: Page) =>
+  page.locator('[aria-label="Detalles de cada reserva"] ul > li');
+
 async function mockDashboardApi(page: Page, estadoLlegada: string | null = "check-in") {
   await page.route("**/api/estados*", (route) => route.fulfill({ json: ESTADOS }));
   await page.route("**/api/sectores*", (route) => route.fulfill({ json: SECTORES }));
@@ -243,16 +248,16 @@ test.describe("Resumen Diario", () => {
     await page.goto("/static/calendar/index.html");
 
     // Al abrir: 5 visibles (Todas).
-    await expect(page.getByTestId("contador-visible")).toHaveText("5 visibles");
+    await expect(filas(page)).toHaveCount(5);
 
     await page.getByRole("button", { name: "Cancelada" }).click();
-    await expect(page.getByTestId("contador-visible")).toHaveText("1 visible");
+    await expect(filas(page)).toHaveCount(1);
     await expect(page.getByText("Camila Torres")).toBeVisible();
     await expect(page.getByText("Julian Suarez")).toHaveCount(0);
 
     // Volver a "Todas".
     await page.getByRole("button", { name: "Todas" }).click();
-    await expect(page.getByTestId("contador-visible")).toHaveText("5 visibles");
+    await expect(filas(page)).toHaveCount(5);
   });
 
   test("los chips de estado son una tira fija de una línea con scroll", async ({ page }) => {
@@ -369,16 +374,16 @@ test.describe("Resumen Diario", () => {
     // label «Sector» del drawer, así el locator no colisiona con él.
     const sector = page.getByLabel("Filtrar reservas por sector");
     await sector.selectOption({ label: "Salón" });
-    await expect(page.getByTestId("contador-visible")).toHaveText("2 visibles");
+    await expect(filas(page)).toHaveCount(2);
     await expect(page.getByText("Julian Suarez")).toBeVisible();
     await expect(page.getByText("Camila Torres")).toHaveCount(0);
 
     await sector.selectOption({ label: "Sin asignar" });
-    await expect(page.getByTestId("contador-visible")).toHaveText("1 visible");
+    await expect(filas(page)).toHaveCount(1);
     await expect(page.getByText("Agustina Gomez")).toBeVisible();
 
     await sector.selectOption({ label: "Todos los sectores" });
-    await expect(page.getByTestId("contador-visible")).toHaveText("5 visibles");
+    await expect(filas(page)).toHaveCount(5);
   });
 
   test("el buscador filtra la lista sin acentos y se limpia", async ({ page }) => {
@@ -387,26 +392,26 @@ test.describe("Resumen Diario", () => {
 
     // "jose" encuentra a "José Ibáñez" (match sin acento, T4).
     await page.getByLabel("Buscar reserva").fill("jose");
-    await expect(page.getByTestId("contador-visible")).toHaveText("1 visible");
+    await expect(filas(page)).toHaveCount(1);
     await expect(page.getByText("José Ibáñez")).toBeVisible();
 
     // Buscar por seña: el placeholder la promete, y se acepta el monto
     // crudo ("300000") y el formateado ("$300.000").
     await page.getByLabel("Buscar reserva").fill("300000");
-    await expect(page.getByTestId("contador-visible")).toHaveText("1 visible");
+    await expect(filas(page)).toHaveCount(1);
     await expect(page.getByText("Rocio Carrizo")).toBeVisible();
     await page.getByLabel("Buscar reserva").fill("$447.042");
-    await expect(page.getByTestId("contador-visible")).toHaveText("1 visible");
+    await expect(filas(page)).toHaveCount(1);
     await expect(page.getByText("Julian Suarez")).toBeVisible();
 
     // Buscar por nota (ubicación): "jardin" encuentra la reserva del patio.
     await page.getByLabel("Buscar reserva").fill("jardin");
-    await expect(page.getByTestId("contador-visible")).toHaveText("1 visible");
+    await expect(filas(page)).toHaveCount(1);
     await expect(page.getByText("Camila Torres")).toBeVisible();
 
     // Limpiar con el botón ✕.
     await page.getByRole("button", { name: "Limpiar búsqueda" }).click();
-    await expect(page.getByTestId("contador-visible")).toHaveText("5 visibles");
+    await expect(filas(page)).toHaveCount(5);
   });
 
   test("sin estado_llegada no hay acción ni contado de llegadas", async ({ page }) => {
