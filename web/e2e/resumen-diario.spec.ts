@@ -243,6 +243,38 @@ test.describe("Resumen Diario", () => {
     await expect(tira.getByRole("button", { name: "Todas" })).toHaveText("Todas");
   });
 
+  test("el selector de estado del drawer muestra la bullet de cada tag", async ({ page }) => {
+    await mockDashboardApi(page);
+    await page.goto("/static/calendar/index.html");
+
+    // Abrir el drawer desde la fila (el click fuera de la acción edita).
+    await filas(page).first().click();
+
+    // Un <select> nativo no puede mostrar bullets: es un combobox propio.
+    const combo = page.getByRole("combobox", { name: "Estado" });
+    await expect(combo).toBeVisible();
+    await expect(combo).toHaveAttribute("aria-expanded", "false");
+
+    await combo.click();
+    await expect(combo).toHaveAttribute("aria-expanded", "true");
+    // Scopeado al listbox: los <select> nativos que siguen en el drawer
+    // (Sector, Ubicación) también exponen sus <option> como role=option.
+    const opciones = page.getByRole("listbox", { name: "Estado" }).getByRole("option");
+    await expect(opciones).toHaveCount(ESTADOS.length);
+
+    // Cada opción lleva el color de su tag (pendiente #f0a500 primero).
+    await expect(opciones.first().locator("i")).toHaveCSS(
+      "background-color",
+      "rgb(240, 165, 0)",
+    );
+
+    // Elegir "Cancelada" cambia el valor del control y su bullet.
+    await opciones.nth(3).click();
+    await expect(combo).toContainText("Cancelada");
+    await expect(combo.locator("i")).toHaveCSS("background-color", "rgb(229, 70, 102)");
+    await expect(combo).toHaveAttribute("aria-expanded", "false");
+  });
+
   test("los chips de estado filtran la lista", async ({ page }) => {
     await mockDashboardApi(page);
     await page.goto("/static/calendar/index.html");

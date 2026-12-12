@@ -4,7 +4,6 @@
     cargarEstados,
     cargarSectores,
     ESTADOS,
-    nombreDeEstado,
     nombresDeEstados,
     sectoresConfigurados,
     ubicacionesDeSector,
@@ -13,6 +12,7 @@
     type SectorConfig,
   } from "./lib/reservas";
   import CalendarioReservas from "./lib/CalendarioReservas.svelte";
+  import SelectEstado from "./lib/SelectEstado.svelte";
   import ResumenDiario from "./lib/ResumenDiario.svelte";
   import { autoGrow } from "./lib/autoGrow";
   import InputTelefono from "./lib/InputTelefono.svelte";
@@ -553,14 +553,18 @@ transform y fuera del árbol de accesibilidad. -->
           <span class="text-muted">Personas</span>
           <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="number" min="1" max="200" bind:value={draft.personas} required />
         </label>
-        <label class="flex flex-col gap-1">
+        <div class="flex flex-col gap-1">
           <span class="text-muted">Estado</span>
-          <select class="rounded border border-line-strong bg-surface text-fg px-2 py-1" bind:value={draft.estado}>
-            {#each leyenda as e}
-              <option value={e}>{nombreDeEstado(e)}</option>
-            {/each}
-          </select>
-        </label>
+          <!-- Un <select> nativo no puede mostrar la bullet de color de la
+          tag: el listbox propio sí (SelectEstado). -->
+          <SelectEstado
+            id="estado-drawer"
+            label="Estado"
+            value={draft.estado}
+            estados={leyenda}
+            onchange={(slug) => (draft.estado = slug)}
+          />
+        </div>
         <!-- T3 (sector-ubicacion): Sector → Ubicación, ambos selects. La
         ubicación queda deshabilitada sin sector y sus opciones son sólo
         las del sector elegido (S3). "Sin asignar" = "" en el draft. -->

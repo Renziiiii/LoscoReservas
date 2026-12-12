@@ -21,6 +21,7 @@
   import type { Calendar, CalendarOptions } from "fullcalendar";
   import FullCalendarHost from "./FullCalendarHost.svelte";
   import InputTelefono from "./InputTelefono.svelte";
+  import SelectEstado from "./SelectEstado.svelte";
   import {
     estadoOcupacion,
     estiloEstado,
@@ -31,7 +32,6 @@
     sectoresConfigurados,
     ubicacionesDeSector,
     ESTADOS,
-    nombreDeEstado,
     nombresDeEstados,
     totalPersonasPorDia,
     type Estado,
@@ -700,17 +700,17 @@ fondo y el botón Cerrar. -->
             required
           />
         </label>
-        <label class="flex flex-col gap-0.5">
+        <div class="flex flex-col gap-0.5">
           <span class="text-muted">Estado</span>
-          <select
-            class="rounded border border-line-strong bg-surface text-fg px-2 py-1"
-            bind:value={draft.estado}
-          >
-            {#each listaEstados as e}
-              <option value={e}>{nombreDeEstado(e)}</option>
-            {/each}
-          </select>
-        </label>
+          <!-- Mismo listbox con bullets que el drawer del dashboard. -->
+          <SelectEstado
+            id="estado-iframe"
+            label="Estado"
+            value={draft.estado}
+            estados={listaEstados}
+            onchange={(slug) => (draft.estado = slug)}
+          />
+        </div>
         <!-- T4 (sector-ubicacion): Sector → Ubicación, ambos selects, misma
         semántica del dashboard (App.svelte): la ubicación queda
         deshabilitada sin sector y sus opciones son sólo las del sector
