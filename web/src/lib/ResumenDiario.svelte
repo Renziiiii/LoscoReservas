@@ -107,6 +107,15 @@
   );
   const porcentaje = $derived(aforo > 0 ? Math.round((personas / aforo) * 100) : 0);
 
+  /** Reservas del día por estado: es el número entre paréntesis de cada
+   * chip del filtro. Cuenta TODAS las del día (las canceladas también —
+   * su chip existe y tiene que decir cuántas son). */
+  const porEstado = $derived.by(() => {
+    const mapa = new Map<string, number>();
+    for (const r of delDia) mapa.set(r.estado, (mapa.get(r.estado) ?? 0) + 1);
+    return mapa;
+  });
+
   function formatoARS(n: number): string {
     return `$${new Intl.NumberFormat("es-AR").format(n)}`;
   }
@@ -350,6 +359,7 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
           onclick={() => (filtroEstado = filtroEstado === slug ? null : slug)}
         >
           <i class="mr-1 inline-block h-[5px] w-[5px] rounded-full align-middle" style="background: {coloresEstado(slug).bg}"></i>{nombreDeEstado(slug)}
+          <span class="ml-0.5 tabular-nums opacity-60">({porEstado.get(slug) ?? 0})</span>
         </button>
       {/each}
     </div>

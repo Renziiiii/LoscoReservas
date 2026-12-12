@@ -222,6 +222,22 @@ test.describe("Resumen Diario", () => {
     await expect(page.getByText("Seña $447.042")).toBeVisible();
   });
 
+  test("cada chip de estado muestra la cantidad de reservas del día", async ({ page }) => {
+    await mockDashboardApi(page);
+    await page.goto("/static/calendar/index.html");
+
+    const tira = page.getByRole("group", { name: "Filtrar por estado" });
+    // Datos mockeados del día: confirmada ×2, pendiente ×1, check-in ×1,
+    // cancelada ×1 (las canceladas cuentan: su chip existe).
+    await expect(tira).toContainText("Pendiente (1)");
+    await expect(tira).toContainText("Confirmada (oficial) (2)");
+    await expect(tira).toContainText("Check-in (1)");
+    await expect(tira).toContainText("Cancelada (1)");
+
+    // "Todas" no lleva número: el total del día ya está en el KPI de arriba.
+    await expect(tira.getByRole("button", { name: "Todas" })).toHaveText("Todas");
+  });
+
   test("los chips de estado filtran la lista", async ({ page }) => {
     await mockDashboardApi(page);
     await page.goto("/static/calendar/index.html");
