@@ -69,6 +69,39 @@ def _asegurar_columna_horas_sin_interaccion(engine: Engine) -> None:
             )
 
 
+def _asegurar_columna_aforo(engine: Engine) -> None:
+    """Idempotent migration (resumen-diario S6): add `aforo` to
+    `configuracion` for databases deployed before the daily summary. The
+    default 120 reproduces the value the operational board was drawn with."""
+    with engine.begin() as conn:
+        columns = [
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(configuracion)")).fetchall()
+        ]
+        if "aforo" not in columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE configuracion ADD COLUMN aforo "
+                    "INTEGER NOT NULL DEFAULT 120"
+                )
+            )
+
+
+def _asegurar_columna_estado_llegada(engine: Engine) -> None:
+    """Idempotent migration (resumen-diario S5): add the nullable
+    `estado_llegada` (slug assigned by "Marcar llegada") for databases
+    deployed before the daily summary. NULL means "not configured"."""
+    with engine.begin() as conn:
+        columns = [
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(configuracion)")).fetchall()
+        ]
+        if "estado_llegada" not in columns:
+            conn.execute(
+                text("ALTER TABLE configuracion ADD COLUMN estado_llegada VARCHAR(60)")
+            )
+
+
 def obtener_configuracion(session: Session, settings: Settings) -> Configuracion:
     """Return configuration row 1, seeding it from the env defaults on the
     first access (after that, the DB wins and the env is ignored)."""
@@ -83,6 +116,8 @@ def obtener_configuracion(session: Session, settings: Settings) -> Configuracion
             etiqueta_confirmada="Reserva confirmada",
             tag_disparadora="Reserva confirmada",
             horas_sin_interaccion=0,
+            aforo=120,
+            estado_llegada=None,
         )
         session.add(config)
         session.commit()

@@ -26,7 +26,15 @@ from app.config import Settings
 from app.db import get_session
 from app.etiquetas import migrar_etiqueta, sincronizar_estado_reserva
 from app.estados import color_desde_paleta, estado_valido, mapa_etiquetas, normalizar_color
-from app.models import EstadoReserva, Reserva
+from app.models import EstadoReserva, Reserva, Sector, Ubicacion
+from app.sectores import (
+    crear_sector,
+    crear_ubicacion,
+    editar_sector,
+    editar_ubicacion,
+    eliminar_sector,
+    eliminar_ubicacion,
+)
 from app.schemas import ReservaCreate
 from app.scheduler import parse_hora, reprogramar
 
@@ -196,7 +204,7 @@ def actualizar_reserva(
 
 # --- ajustes de mensajería (L19: horas y plantillas en el panel, no env) ---
 
-AJUSTES_CAMPOS = ("hora_confirmacion", "hora_invitados", "plantilla_confirmacion", "plantilla_invitados", "tag_disparadora", "horas_sin_interaccion")
+AJUSTES_CAMPOS = ("hora_confirmacion", "hora_invitados", "plantilla_confirmacion", "plantilla_invitados", "tag_disparadora", "horas_sin_interaccion", "aforo", "estado_llegada")
 
 
 def _render_ajustes(
@@ -272,12 +280,16 @@ def _chatwoot_configurado(settings: Settings) -> bool:
 # edita en la página Tags (/ajustes/tags).
 # tags-panel-v2 (S2/D1): `tag_disparadora` vuelve a la config de mensajería:
 # la tag elegida señala al estado disparador que gatea el cron.
-AJUSTES_CAMPOS = ("hora_confirmacion", "hora_invitados", "plantilla_confirmacion", "plantilla_invitados", "tag_disparadora", "horas_sin_interaccion")
+AJUSTES_CAMPOS = ("hora_confirmacion", "hora_invitados", "plantilla_confirmacion", "plantilla_invitados", "tag_disparadora", "horas_sin_interaccion", "aforo", "estado_llegada")
 
 
 HORAS_SIN_INTERACCION_ERROR = (
     "Usá un número entero de horas mayor o igual a 0 (0 = desactivado)."
 )
+
+AFORO_ERROR = "Usá un número entero entre 1 y 5000."
+
+ESTADO_LLEGADA_ERROR = "Elegí un estado existente o dejalo sin configurar."
 
 
 def _parse_horas_sin_interaccion(raw) -> int:
@@ -289,14 +301,36 @@ def _parse_horas_sin_interaccion(raw) -> int:
     return horas
 
 
-def _ajustes_payload(config) -> dict:
-    return {campo: getattr(config, campo) for campo in AJUSTES_CAMPOS}
+def _parse_aforo(raw) -> int:
+    """S6: "85"/85 → 85; anything outside 1..5000 (or not an integer,
+    like "", "abc", "1.5") raises ValueError."""
+    aforo = int(str(raw).strip())  # ValueError on non-integers (incl. "")
+    if aforo < 1 or aforo > 5000:
+        raise ValueError
+    return aforo
+
+
+def _slugs_de_estados(session: Session) -> set[str]:
+    """S5: slugs of the configured estados — the valid values for
+    `estado_llegada` ("Marcar llegada" assigns one of them)."""
+    return set(session.scalars(select(EstadoReserva.slug)))
+
+
+def _ajustes_payload(config, session: Session | None = None) -> dict:
+    """S5: a stored `estado_llegada` whose slug no longer exists is
+    reported as unset (None) so the dashboard never shows a dangling
+    badge; the stored row is left untouched."""
+    payload = {campo: getattr(config, campo) for campo in AJUSTES_CAMPOS}
+    if session is not None and payload["estado_llegada"] is not None:
+        if payload["estado_llegada"] not in _slugs_de_estados(session):
+            payload["estado_llegada"] = None
+    return payload
 
 
 @api_router.get("")
 def ajustes_json(request: Request, session: Session = Depends(get_session)):
     config = obtener_configuracion(session, request.app.state.settings)
-    return _ajustes_payload(config)
+    return _ajustes_payload(config, session)
 
 
 @api_router.put("")
@@ -328,21 +362,45 @@ def ajustes_json_put(
             )
         except ValueError:
             errors["horas_sin_interaccion"] = HORAS_SIN_INTERACCION_ERROR
+    # S6: aforo is an integer 1..5000 (int or numeric string). Absent
+    # from the payload → keep the stored value; present but invalid → 422.
+    if "aforo" in payload:
+        try:
+            values["aforo"] = _parse_aforo(payload["aforo"])
+        except ValueError:
+            errors["aforo"] = AFORO_ERROR
+    # S5: estado_llegada must be an existing estado slug; ""/None clears
+    # it. Absent from the payload → keep the stored value.
+    if "estado_llegada" in payload:
+        estado = payload["estado_llegada"]
+        if estado is None or (isinstance(estado, str) and not estado.strip()):
+            values["estado_llegada"] = None
+        elif not isinstance(estado, str) or estado.strip() not in _slugs_de_estados(session):
+            errors["estado_llegada"] = ESTADO_LLEGADA_ERROR
+        else:
+            values["estado_llegada"] = estado.strip()
     if errors:
         raise HTTPException(status_code=422, detail=errors)
 
     config = obtener_configuracion(session, settings)
     # S13: absent from the payload → keep the stored requirement untouched.
-    for campo in AJUSTES_CAMPOS:
-        if campo == "horas_sin_interaccion" and "horas_sin_interaccion" not in payload:
-            continue
+    # aforo/estado_llegada carry their own guarded assignments: the five
+    # legacy string fields come straight from `values`, the rest only when
+    # they were part of the payload.
+    for campo in ("hora_confirmacion", "hora_invitados", "plantilla_confirmacion", "plantilla_invitados", "tag_disparadora"):
         setattr(config, campo, values[campo])
+    if "horas_sin_interaccion" in payload:
+        config.horas_sin_interaccion = values["horas_sin_interaccion"]
+    if "aforo" in payload:
+        config.aforo = values["aforo"]
+    if "estado_llegada" in payload:
+        config.estado_llegada = values["estado_llegada"]
     session.commit()
 
     scheduler = getattr(request.app.state, "scheduler", None)
     if scheduler is not None:
         reprogramar(scheduler, request, settings)
-    return _ajustes_payload(config)
+    return _ajustes_payload(config, session)
 
 
 @router.post("/ajustes")
@@ -354,6 +412,8 @@ def ajustes_submit(
     plantilla_invitados: str | None = Form(None),
     tag_disparadora: str | None = Form(None),
     horas_sin_interaccion: str | None = Form(None),
+    aforo: str | None = Form(None),
+    estado_llegada: str | None = Form(None),
     session: Session = Depends(get_session),
 ):
     """T4: solo mensajería. Un POST legacy que aún envíe
@@ -366,6 +426,8 @@ def ajustes_submit(
         "plantilla_invitados": (plantilla_invitados or "").strip(),
         "tag_disparadora": (tag_disparadora or "").strip(),
         "horas_sin_interaccion": (horas_sin_interaccion or "").strip(),
+        "aforo": (aforo or "").strip(),
+        "estado_llegada": (estado_llegada or "").strip(),
     }
     errors: dict[str, str] = {}
     for campo in ("hora_confirmacion", "hora_invitados"):
@@ -389,6 +451,19 @@ def ajustes_submit(
             )
         except ValueError:
             errors["horas_sin_interaccion"] = HORAS_SIN_INTERACCION_ERROR
+    # S6: same rules as the JSON API. A POST without the field (legacy
+    # posters) keeps the stored value; "" clears estado_llegada.
+    if aforo is None:
+        values["aforo"] = None  # keep stored
+    else:
+        try:
+            values["aforo"] = _parse_aforo(values["aforo"])
+        except ValueError:
+            errors["aforo"] = AFORO_ERROR
+    if estado_llegada is None:
+        values["estado_llegada"] = None  # keep stored
+    elif values["estado_llegada"] and values["estado_llegada"] not in _slugs_de_estados(session):
+        errors["estado_llegada"] = ESTADO_LLEGADA_ERROR
     if errors:
         config = obtener_configuracion(session, settings)
         return _render_ajustes(
@@ -410,6 +485,10 @@ def ajustes_submit(
     config.tag_disparadora = values["tag_disparadora"]
     if values["horas_sin_interaccion"] is not None:  # S13: absent → keep stored
         config.horas_sin_interaccion = values["horas_sin_interaccion"]
+    if values["aforo"] is not None:  # S6: absent (legacy poster) → keep stored
+        config.aforo = values["aforo"]
+    if estado_llegada is not None:  # S5: absent → keep stored; "" → clear
+        config.estado_llegada = values["estado_llegada"]
     session.commit()
 
     scheduler = getattr(request.app.state, "scheduler", None)
@@ -633,6 +712,127 @@ def _slug_de(nombre: str) -> str:
     import re as _re
 
     return _re.sub(r"\s+", "-", (nombre or "").strip().lower()) or "estado"
+
+
+# --- sección Sectores / ubicaciones (T2, sector-ubicacion S2) ---
+
+
+def _redirect_sectores(error: str | None = None) -> RedirectResponse:
+    """Mismo patrón que _redirect_tags: los guards devuelven a la página con
+    banner de error. El texto viaja urlencodeado (tiene espacios/acentos)."""
+    from urllib.parse import quote
+
+    query = f"?error={quote(error)}" if error else ""
+    return RedirectResponse(f"/ajustes/sectores{query}", status_code=303)
+
+
+def _detalle_error(exc: HTTPException) -> str:
+    detail = exc.detail
+    return detail if isinstance(detail, str) else "No se pudo completar la operación."
+
+
+@router.get("/ajustes/sectores")
+def ajustes_sectores_page(
+    request: Request,
+    error: str | None = None,
+    session: Session = Depends(get_session),
+):
+    """T2 (S2): panel de sectores y ubicaciones, server-rendered desde la DB
+    (la página NO consulta /api/sectores por JS)."""
+    sectores = list(session.scalars(select(Sector).order_by(Sector.orden, Sector.id)))
+    por_sector: dict[str, list[Ubicacion]] = {}
+    for ubicacion in session.scalars(
+        select(Ubicacion).order_by(Ubicacion.orden, Ubicacion.id)
+    ):
+        por_sector.setdefault(ubicacion.sector_slug, []).append(ubicacion)
+    return templates.TemplateResponse(
+        request,
+        "ajustes_sectores.html",
+        {"sectores": sectores, "por_sector": por_sector, "error": error},
+    )
+
+
+@router.post("/ajustes/sectores/guardar")
+async def ajustes_sectores_guardar(
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """UN solo botón Guardar persiste renombres + altas. La validación y los
+    guards NO se duplican: se llaman las funciones del API en app/sectores.py
+    (mismas 422/409) y una HTTPException vuelve a la página como banner.
+
+    Campos del form: `sector_nombre_{id}` / `ubicacion_nombre_{id}` para las
+    filas existentes (clave por id: el slug de ubicación no es único global),
+    `nuevo_sector` para altas de sector y las listas paralelas
+    `nueva_ubicacion_sector` + `nueva_ubicacion_nombre` para altas de
+    ubicación dentro de su sector. Filas nuevas vacías se ignoran."""
+    form = await request.form()
+    try:
+        for key in form.keys():
+            if key.startswith("sector_nombre_"):
+                try:
+                    sector_id = int(key[len("sector_nombre_"):])
+                except ValueError:
+                    continue
+                sector = session.get(Sector, sector_id)
+                if sector is not None:
+                    editar_sector(
+                        sector.slug, {"nombre": str(form.get(key) or "")}, session
+                    )
+            elif key.startswith("ubicacion_nombre_"):
+                try:
+                    ubicacion_id = int(key[len("ubicacion_nombre_"):])
+                except ValueError:
+                    continue
+                ubicacion = session.get(Ubicacion, ubicacion_id)
+                if ubicacion is not None:
+                    editar_ubicacion(
+                        ubicacion.sector_slug,
+                        ubicacion.slug,
+                        {"nombre": str(form.get(key) or "")},
+                        session,
+                    )
+        for nombre in form.getlist("nuevo_sector"):
+            nombre = str(nombre).strip()
+            if nombre:
+                crear_sector({"nombre": nombre}, session)
+        sectores_nuevos = form.getlist("nueva_ubicacion_sector")
+        for i, nombre in enumerate(form.getlist("nueva_ubicacion_nombre")):
+            nombre = str(nombre).strip()
+            if not nombre:
+                continue
+            sector_slug = str(sectores_nuevos[i]) if i < len(sectores_nuevos) else ""
+            crear_ubicacion(sector_slug, {"nombre": nombre}, session)
+    except HTTPException as exc:
+        return _redirect_sectores(error=_detalle_error(exc))
+    return _redirect_sectores()
+
+
+@router.post("/ajustes/sectores/{slug}/eliminar")
+def ajustes_sectores_eliminar(
+    slug: str,
+    session: Session = Depends(get_session),
+):
+    """Borrado de sector reusando el guard del API: 409 por reservas o
+    ubicaciones en uso → banner de error, sin borrar nada."""
+    try:
+        eliminar_sector(slug, session)
+    except HTTPException as exc:
+        return _redirect_sectores(error=_detalle_error(exc))
+    return _redirect_sectores()
+
+
+@router.post("/ajustes/sectores/{sector}/ubicaciones/{slug}/eliminar")
+def ajustes_sectores_eliminar_ubicacion(
+    sector: str,
+    slug: str,
+    session: Session = Depends(get_session),
+):
+    try:
+        eliminar_ubicacion(sector, slug, session)
+    except HTTPException as exc:
+        return _redirect_sectores(error=_detalle_error(exc))
+    return _redirect_sectores()
 
 
 @router.post("/ajustes/migrar-etiqueta")

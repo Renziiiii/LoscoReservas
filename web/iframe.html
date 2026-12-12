@@ -6,11 +6,13 @@
     <title>Losco — Calendario (Chatwoot)</title>
     <link rel="icon" type="image/jpeg" href="/static/LoscoLogo.jpg" />
     <!-- Tema class-based (tokens.css): default según prefers-color-scheme,
-       inline antes del CSS para evitar FOUC (mismo patrón que base.html). -->
+       inline antes del CSS para evitar FOUC (mismo patrón que base.html).
+       `data-color-scheme` activa la variante oscura del tema `forma` de
+       FullCalendar (tiene paleta propia y no mira la clase `dark`). -->
     <script>
-      if (matchMedia('(prefers-color-scheme: dark)').matches) {
-        document.documentElement.classList.add('dark');
-      }
+      const oscuro = matchMedia('(prefers-color-scheme: dark)').matches;
+      if (oscuro) document.documentElement.classList.add('dark');
+      document.documentElement.dataset.colorScheme = oscuro ? 'dark' : 'light';
     </script>
   </head>
   <body>

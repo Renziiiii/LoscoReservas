@@ -1053,6 +1053,8 @@ def test_api_ajustes_get_returns_messaging_config(client):
         "plantilla_invitados",
         "tag_disparadora",
         "horas_sin_interaccion",
+        "aforo",
+        "estado_llegada",
     }
     assert body["horas_sin_interaccion"] == 0  # default: requirement disabled
 
@@ -1215,3 +1217,150 @@ def test_columna_horas_sin_interaccion_migrada_en_db_con_esquema_viejo(tmp_path)
         _login_cookie(client)
         body = client.get("/api/ajustes").json()
         assert body["horas_sin_interaccion"] == 0
+
+
+# --- resumen-diario (S5/S6): aforo y estado de llegada ---
+
+# The PUT validates the whole messaging payload, so every request needs it.
+PUT_BASE = {
+    "hora_confirmacion": "09:00",
+    "hora_invitados": "17:15",
+    "plantilla_confirmacion": "conf",
+    "plantilla_invitados": "inv",
+    "tag_disparadora": "Reserva confirmada",
+}
+
+
+def test_api_ajustes_get_defaults_de_aforo_y_llegada(client):
+    """S6: aforo defaults to 120 (the board's value); S5: sin estado
+    configurado la acción de llegada no se muestra."""
+    body = client.get("/api/ajustes").json()
+    assert body["aforo"] == 120
+    assert body["estado_llegada"] is None
+
+
+def test_api_ajustes_put_guarda_aforo_y_estado_de_llegada(client):
+    response = client.put(
+        "/api/ajustes",
+        json={**PUT_BASE, "aforo": "85", "estado_llegada": "confirmada"},
+    )
+    assert response.status_code == 200
+    assert response.json()["aforo"] == 85
+    assert response.json()["estado_llegada"] == "confirmada"
+    body = client.get("/api/ajustes").json()
+    assert (body["aforo"], body["estado_llegada"]) == (85, "confirmada")
+
+
+def test_api_ajustes_put_acepta_aforo_numerico(client):
+    """La SPA manda números; el formulario manda el string del input."""
+    response = client.put("/api/ajustes", json={**PUT_BASE, "aforo": 140})
+    assert response.status_code == 200
+    assert response.json()["aforo"] == 140
+
+
+@pytest.mark.parametrize("limite", [1, 5000, "1", " 5000 "])
+def test_api_ajustes_put_acepta_los_bordes_del_aforo(client, limite):
+    """Los dos extremos del rango son válidos (el aforo real de un salón
+    chico o de un patio grande)."""
+    response = client.put("/api/ajustes", json={**PUT_BASE, "aforo": limite})
+    assert response.status_code == 200
+    assert client.get("/api/ajustes").json()["aforo"] == int(str(limite).strip())
+
+
+@pytest.mark.parametrize("malo", ["0", "-5", "abc", "1.5", "", 5001, 0])
+def test_api_ajustes_put_rechaza_aforo_invalido_sin_persistir(client, malo):
+    response = client.put("/api/ajustes", json={**PUT_BASE, "aforo": malo})
+    assert response.status_code == 422
+    assert "aforo" in response.json()["detail"]
+    assert client.get("/api/ajustes").json()["aforo"] == 120  # nada persistido
+
+
+def test_api_ajustes_put_rechaza_estado_de_llegada_inexistente(client):
+    response = client.put(
+        "/api/ajustes", json={**PUT_BASE, "estado_llegada": "check-in-fantasma"}
+    )
+    assert response.status_code == 422
+    assert "estado_llegada" in response.json()["detail"]
+    assert client.get("/api/ajustes").json()["estado_llegada"] is None
+
+
+def test_api_ajustes_put_limpia_el_estado_de_llegada_con_string_vacio(client):
+    client.put("/api/ajustes", json={**PUT_BASE, "estado_llegada": "pendiente"})
+    assert client.get("/api/ajustes").json()["estado_llegada"] == "pendiente"
+    response = client.put("/api/ajustes", json={**PUT_BASE, "estado_llegada": ""})
+    assert response.status_code == 200
+    assert client.get("/api/ajustes").json()["estado_llegada"] is None
+
+
+def test_api_ajustes_put_conserva_aforo_y_llegada_si_no_vienen(client):
+    client.put(
+        "/api/ajustes", json={**PUT_BASE, "aforo": 90, "estado_llegada": "pendiente"}
+    )
+    response = client.put("/api/ajustes", json=PUT_BASE)
+    assert response.status_code == 200
+    body = client.get("/api/ajustes").json()
+    assert (body["aforo"], body["estado_llegada"]) == (90, "pendiente")
+
+
+def test_post_ajustes_guarda_aforo_y_estado_de_llegada(client):
+    response = client.post(
+        "/ajustes",
+        data=dict(FORM_DATA, aforo="130", estado_llegada="confirmada"),
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    page = client.get("/ajustes").text
+    assert 'name="aforo"' in page
+    assert 'name="estado_llegada"' in page
+    body = client.get("/api/ajustes").json()
+    assert (body["aforo"], body["estado_llegada"]) == (130, "confirmada")
+
+
+def test_post_ajustes_rechaza_aforo_invalido_sin_persistir(client):
+    client.get("/ajustes")  # seed row with defaults
+    for malo in ("0", "abc"):
+        response = client.post("/ajustes", data=dict(FORM_DATA, aforo=malo))
+        assert response.status_code == 200, f"aforo {malo!r} debería re-renderizar"
+    with client.app.state.sessionmaker() as session:
+        assert session.get(Configuracion, 1).aforo == 120
+
+
+def test_post_ajustes_rechaza_estado_de_llegada_inexistente(client):
+    client.get("/ajustes")
+    response = client.post(
+        "/ajustes", data=dict(FORM_DATA, estado_llegada="no-existe")
+    )
+    assert response.status_code == 200
+    with client.app.state.sessionmaker() as session:
+        assert session.get(Configuracion, 1).estado_llegada is None
+
+
+def test_columnas_aforo_y_llegada_migradas_en_db_con_esquema_viejo(tmp_path):
+    """Pins the deployed-server scenario: a configuracion table created
+    before this feature lacks both columns; the app must boot, add them and
+    report the defaults. A second boot proves the migration is idempotent."""
+    engine = create_app(_settings(tmp_path)).state.engine
+    from app.db import Base
+    from app.models import Reserva  # register all models
+
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TABLE configuracion ("
+                "id INTEGER PRIMARY KEY, hora_confirmacion VARCHAR(5), "
+                "hora_invitados VARCHAR(5), plantilla_confirmacion VARCHAR(120), "
+                "plantilla_invitados VARCHAR(120), etiqueta_confirmada VARCHAR(120), "
+                "tag_disparadora VARCHAR(120), "
+                "horas_sin_interaccion INTEGER NOT NULL DEFAULT 0)"
+            )
+        )
+        conn.execute(text("INSERT INTO configuracion (id) VALUES (1)"))
+    Base.metadata.create_all(engine)  # no-op for existing tables
+
+    for _ in range(2):  # segundo boot: la migración no falla si ya corrió
+        app = create_app(_settings(tmp_path))
+        with TestClient(app) as client:
+            _login_cookie(client)
+            body = client.get("/api/ajustes").json()
+            assert body["aforo"] == 120
+            assert body["estado_llegada"] is None

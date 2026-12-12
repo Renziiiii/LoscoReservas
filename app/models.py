@@ -9,7 +9,7 @@ exactly the user's list.
 
 from datetime import date, datetime, time
 
-from sqlalchemy import Boolean, Date, Integer, String, Text, Time, func
+from sqlalchemy import Boolean, Date, Integer, String, Text, Time, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -36,6 +36,14 @@ class Configuracion(Base):
     # ago, the engine skips the template and leaves a private note instead.
     # 0 disables the requirement (historical behavior).
     horas_sin_interaccion: Mapped[int] = mapped_column(Integer, default=0)
+    # resumen-diario S6: seats of the venue — the daily summary reads
+    # "76% de 120 cap." from here. 120 is the value the operational board
+    # was drawn with; it is edited in /ajustes, never an env var.
+    aforo: Mapped[int] = mapped_column(Integer, default=120)
+    # resumen-diario S5: estado (tag) that the "Marcar llegada" action of the
+    # daily summary assigns. NULL = not configured, and the dashboard then
+    # hides the action instead of guessing a state.
+    estado_llegada: Mapped[str | None] = mapped_column(String(60), default=None)
 
 
 class EstadoReserva(Base):
@@ -68,6 +76,35 @@ class EstadoReserva(Base):
     es_base: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class Sector(Base):
+    """Configurable sector for reservations (S1/S2, odd/tasks/sector-ubicacion.md):
+    source of truth for the `sector` select options. `slug` is the stored
+    value of `Reserva.sector` (immutable after creation). Not seeded: an
+    empty install shows an empty list."""
+
+    __tablename__ = "sectores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(60), unique=True)
+    slug: Mapped[str] = mapped_column(String(60), unique=True)
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Ubicacion(Base):
+    """Location inside a sector (S3: 'Ubicación dentro de cada sector').
+    Options of the `ubicacion` select, filtered by the chosen sector.
+    Unique per sector — the same slug may exist in two sectors."""
+
+    __tablename__ = "ubicaciones"
+    __table_args__ = (UniqueConstraint("sector_slug", "slug"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sector_slug: Mapped[str] = mapped_column(String(60), index=True)
+    nombre: Mapped[str] = mapped_column(String(60))
+    slug: Mapped[str] = mapped_column(String(60))
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Reserva(Base):
     __tablename__ = "reservas"
 
@@ -78,6 +115,20 @@ class Reserva(Base):
     hora: Mapped[time] = mapped_column(Time)
     personas: Mapped[int] = mapped_column(Integer, default=1)
     estado: Mapped[str] = mapped_column(String(20), default="pendiente")
+    # S1 (sector-ubicacion): nullable text slugs, deliberately NOT foreign
+    # keys — historical rows keep working and legacy Jinja pages that never
+    # send them keep returning 201 (S6). Stored value: the slug of
+    # `sectores`/`ubicaciones`; renaming an option does not rewrite history
+    # (same trade-off as `estado`, L5).
+    sector: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    ubicacion: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # S8/S9/S10 (sector-ubicacion T7): seña en pesos enteros (>= 0, opcional,
+    # vacío = sin seña) y motivo/etiqueta rápida (texto corto libre, máx 60,
+    # vacío → None). Ambos opcionales como sector/ubicacion: sin los campos
+    # el POST de las superficies legacy sigue dando 201 (S12). `detalles`
+    # sigue siendo el único campo de notas operativas (S11, no se duplica).
+    sena_abonada: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    motivo: Mapped[str | None] = mapped_column(String(60), nullable=True)
     detalles: Mapped[str | None] = mapped_column(Text, nullable=True)
     enviar_recordatorio: Mapped[bool] = mapped_column(Boolean, default=True)
     confirmacion_enviada_at: Mapped[datetime | None] = mapped_column(nullable=True)

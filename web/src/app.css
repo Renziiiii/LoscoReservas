@@ -28,29 +28,17 @@
   line-height: var(--text-xs--line-height);
   font-weight: var(--font-weight-bold);
 }
-/* Sólo la letra lleva color: sin fondo ni chip (pedido de Dante).
- * Sobre fondo blanco los tokens --*-text (700/800) no se distinguen lo
- * suficiente — en modo claro se fija el tono 900 de la misma escala; el
- * modo oscuro (texto claro sobre zinc-900) conserva los tokens. */
-/* Colores saturados estándar (green/amber/red de Tailwind), no escalas
- * teal/neutras: sobre blanco tienen que marcarse sin ambigüedad. */
+/* Colores de capacidad por los roles de tokens.css: los tonos "text"
+ * existen justamente para texto legible sobre la superficie en ambos
+ * modos (en claro van oscurecidos, en oscuro aclarados). */
 .losco-cupo--ok {
-  color: rgb(21 128 61); /* green-700 */
+  color: var(--ok-text);
 }
 .losco-cupo--aviso {
-  color: rgb(180 83 9); /* amber-600 oscuro */
+  color: var(--warning-text);
 }
 .losco-cupo--maximo {
-  color: rgb(220 38 38); /* red-600 */
-}
-.dark .losco-cupo--ok {
-  color: rgb(74 222 128); /* green-400 */
-}
-.dark .losco-cupo--aviso {
-  color: rgb(251 191 36); /* amber-400 */
-}
-.dark .losco-cupo--maximo {
-  color: rgb(248 113 113); /* red-400 */
+  color: var(--danger-text);
 }
 
 /* BUG día de hoy: el tema forma estila el número de fecha de HOY con
@@ -77,6 +65,112 @@
   white-space: nowrap;
 }
 
+/* Tira horizontal de UNA sola línea (chips de estado del Resumen Diario,
+ * selector de vistas del header). Cuando las opciones no entran, aparece
+ * una barra fina para arrastrar en vez de partir el contenido en dos
+ * renglones: la altura del bloque queda fija. */
+.losco-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  /* La barra nativa no se usa: en Linux es overlay (no ocupa lugar y no
+   * se ve hasta scrollear), asi que se dibuja la propia (.losco-barra)
+   * en todos los navegadores. */
+  scrollbar-width: none;
+}
+.losco-strip::-webkit-scrollbar {
+  display: none;
+}
+.losco-strip > * {
+  flex: none; /* las opciones no se comprimen: scrollean */
+}
+/* Bordes rectos estilo Chatwoot: el tema forma de FullCalendar redondea
+ * botones, eventos y bloques con clases hashed (fc-forma-AAA/Fvv/kmj…).
+ * El alcance es .fc-host — el wrapper de App.svelte — y no la raíz del
+ * calendario: la raíz sólo lleva clases hash que cambian por build
+ * (fc-forma-n5m ni siquiera existe en la instalada), en cambio .fc-host
+ * es nuestro y estable. !important porque el tema carga después de este
+ * archivo y gana los empates de especificidad. */
+.fc-host,
+.fc-host * {
+  border-radius: 0 !important;
+  border-start-start-radius: 0 !important;
+  border-start-end-radius: 0 !important;
+  border-end-start-radius: 0 !important;
+  border-end-end-radius: 0 !important;
+}
+
+/* Paleta del calendario: el tema forma define la suya en variables
+ * --fc-forma-* sobre :root / [data-color-scheme=dark]
+ * (themes/forma/palettes/blue.css — fondo #030712 en oscuro). Las
+ * re-mapeamos a los roles de tokens.css DECLARÁNDOLAS en .fc-host: por
+ * herencia ganan sobre :root y valen para TODO el árbol del calendario,
+ * sin depender de la clase hash de la raíz (que cambia por build). En
+ * claro y en oscuro se aplican las mismas asignaciones: son los roles
+ * los que cambian de valor bajo .dark.
+ *
+ * Ojo: el build v7 del tema NO consume la familia --fc-page-bg-color
+ * (skeleton.css del vanilla viejo): sólo --fc-forma-* + --fc-event-color
+ * (éste lo fija FullCalendar por evento desde el color del estado).
+ *
+ * El fondo va transparente: la superficie del panel (bg-surface) es la
+ * que se ve — el calendario no pinta el suyo. */
+.fc-host {
+  /* superficies: overlay sobre la superficie del panel */
+  --fc-forma-background: transparent;
+  --fc-forma-faint: color-mix(in oklab, var(--fg) 4%, transparent);
+  --fc-forma-muted: var(--surface-hover);
+  --fc-forma-strong: color-mix(in oklab, var(--fg) 12%, transparent);
+  --fc-forma-stronger: color-mix(in oklab, var(--fg) 16%, transparent);
+  --fc-forma-strongest: color-mix(in oklab, var(--fg) 20%, transparent);
+  /* bordes */
+  --fc-forma-border: var(--line);
+  --fc-forma-muted-border: var(--line-weak);
+  --fc-forma-strong-border: var(--line-strong);
+  /* texto */
+  --fc-forma-foreground: var(--fg);
+  --fc-forma-muted-foreground: var(--muted);
+  --fc-forma-faint-foreground: var(--faint);
+  /* marca y eventos */
+  --fc-forma-primary: var(--brand);
+  --fc-forma-primary-over: var(--brand-hover);
+  --fc-forma-primary-down: var(--brand-hover);
+  --fc-forma-primary-foreground: var(--on-brand);
+  --fc-forma-event: var(--brand);
+  --fc-forma-event-contrast: var(--on-brand);
+  --fc-forma-background-event: var(--brand);
+  /* resaltado del día elegido/arrastrado: brand translúcido (el tema usa
+   * primary + alpha 59 ≈ 35%). */
+  --fc-forma-highlight: color-mix(in oklab, var(--brand) 35%, transparent);
+}
+
+/* Barrita propia de la tira: pista fina + thumb arrastrable, siempre
+ * visible cuando las opciones no entran. */
+.losco-barra {
+  display: flex;
+  align-items: center;
+  height: 6px;
+  margin-top: 3px;
+  border-radius: 9999px;
+  background: var(--line-weak);
+  cursor: pointer;
+  touch-action: none;
+}
+.losco-barra-thumb {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--muted);
+  cursor: grab;
+}
+.losco-barra-thumb:hover,
+.losco-barra-thumb:active {
+  background: var(--fg);
+}
+.losco-barra-thumb:active {
+  cursor: grabbing;
+}
+
 /* Resaltado del día de HOY en el número (bug 2026-11-26, reporte del
  * usuario: al quitarle el fondo al numérito de personas, el reset de
  * .losco-num-fecha — mismo elemento — también arrancó el chip azul del
@@ -90,30 +184,4 @@
   padding: 1px 6px;
 }
 
-/* Bordes rectos estilo Chatwoot: el tema forma de FullCalendar redondea
- * botones, eventos y bloques con clases hashed (fc-forma-AAA/Fvv/kmj…).
- * FullCalendar v7 ya no usa .fc como raíz: la raíz es la clase del tema
- * (fc-forma-n5m, estable en el theme.css de la versión instalada).
- * !important porque el tema carga después de este archivo y gana los
- * empates de especificidad. */
-.fc-forma-n5m,
-.fc-forma-n5m * {
-  border-radius: 0 !important;
-  border-start-start-radius: 0 !important;
-  border-start-end-radius: 0 !important;
-  border-end-start-radius: 0 !important;
-  border-end-end-radius: 0 !important;
-}
 
-/* Dark mode de FullCalendar: el tema forma define sus colores en
- * variables --fc-* sobre la raíz del tema (fc-forma-n5m, ver arriba); las re-mapeamos a nuestros roles bajo
- * .dark (los componentes del calendario no cambian). */
-.dark .fc {
-  color: var(--fg);
-  --fc-page-bg-color: transparent;
-  --fc-border-color: var(--line);
-  --fc-neutral-bg-color: var(--surface-hover);
-  --fc-today-bg-color: color-mix(in oklab, var(--brand) 12%, transparent);
-  --fc-list-event-hover-bg-color: var(--surface-hover);
-  --fc-highlight-color: color-mix(in oklab, var(--brand) 20%, transparent);
-}

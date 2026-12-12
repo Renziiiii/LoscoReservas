@@ -7,11 +7,13 @@
   <link rel="icon" type="image/jpeg" href="/static/LoscoLogo.jpg">
   {# Tema class-based (tokens.css, filosofía Chatwoot): el default sigue
      prefers-color-scheme. Inline antes del CSS para evitar FOUC — mismo
-     patrón que el SPA (web/index.html). #}
+     patrón que el SPA (web/index.html). `data-color-scheme` lo consume la
+     paleta del calendario (tema forma de FullCalendar), que tiene su propia
+     variante oscura y no mira la clase `dark`. #}
   <script>
-    if (matchMedia('(prefers-color-scheme: dark)').matches) {
-      document.documentElement.classList.add('dark');
-    }
+    const oscuro = matchMedia('(prefers-color-scheme: dark)').matches;
+    if (oscuro) document.documentElement.classList.add('dark');
+    document.documentElement.dataset.colorScheme = oscuro ? 'dark' : 'light';
   </script>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>

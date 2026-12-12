@@ -6,11 +6,15 @@
     <title>Losco — Calendario (spike FullCalendar)</title>
     <link rel="icon" type="image/jpeg" href="/static/LoscoLogo.jpg" />
     <!-- Tema class-based (tokens.css): default según prefers-color-scheme,
-       inline antes del CSS para evitar FOUC (mismo patrón que base.html). -->
+       inline antes del CSS para evitar FOUC (mismo patrón que base.html).
+       `data-color-scheme` es para el calendario: el tema `forma` de
+       FullCalendar trae su propia paleta y su variante oscura se activa
+       con ese atributo — con sólo la clase `dark` el cuerpo del calendario
+       seguía blanco sobre el resto oscuro. -->
     <script>
-      if (matchMedia('(prefers-color-scheme: dark)').matches) {
-        document.documentElement.classList.add('dark');
-      }
+      const oscuro = matchMedia('(prefers-color-scheme: dark)').matches;
+      if (oscuro) document.documentElement.classList.add('dark');
+      document.documentElement.dataset.colorScheme = oscuro ? 'dark' : 'light';
     </script>
   </head>
   <body>

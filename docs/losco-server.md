@@ -181,7 +181,7 @@ jobs en vivo, sin reiniciar).
 
 Chatwoot → Settings → Integrations → **Dashboard apps** → nueva app:
 
-- URL: `https://reservas.loscobar.com.ar/iframe/app?key=<LOSCO_IFRAME_KEY>` (está en el `.env` del server)
+- URL: `https://reservas.loscobar.com.ar/iframe/calendario?key=<LOSCO_IFRAME_KEY>` (está en el `.env` del server)
 
 Detalle del mecanismo (evento `appContext`, clave de embed, CSP):
 `docs/iframe-chatwoot.md`.

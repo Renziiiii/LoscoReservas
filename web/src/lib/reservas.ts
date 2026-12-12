@@ -25,6 +25,13 @@ export interface Reserva {
   personas: number;
   estado: Estado;
   detalles?: string | null;
+  /** T3: slugs de sector/ubicación (NULL en la base cuando no hay). */
+  sector?: string | null;
+  ubicacion?: string | null;
+  /** S8/S9/S10 (sector-ubicacion): seña en pesos enteros y motivo corto.
+   * NULL = sin seña / sin motivo. Los agrega el backend de T7. */
+  sena_abonada?: number | null;
+  motivo?: string | null;
   enviar_recordatorio?: boolean;
   planta?: Planta;
 }
@@ -43,6 +50,26 @@ export interface EstadoConfig {
   etiqueta_chatwoot: string | null;
   color: string | null;
   envia_recordatorio: boolean;
+}
+
+/** T3 (sector-ubicacion): una ubicación pertenece a un sector — al elegir
+ * el Sector, el select de Ubicación muestra sólo las de ese sector. Los
+ * endpoints devuelven exactamente estos campos (GET /api/sectores anida
+ * las ubicaciones dentro de cada sector). */
+export interface UbicacionConfig {
+  id: number;
+  sector_slug: string;
+  nombre: string;
+  slug: string;
+  orden: number;
+}
+
+export interface SectorConfig {
+  id: number;
+  nombre: string;
+  slug: string;
+  orden: number;
+  ubicaciones: UbicacionConfig[];
 }
 
 /** Umbrales de capacidad (regla de Valen, S del feature doc). */
@@ -71,7 +98,43 @@ const PALETA: { bg: string; border: string }[] = [
   { bg: "#ec4899", border: "#db2777" }, // pink
 ];
 
+/** Paleta fija de sectores para el Resumen Diario (resumen-diario T4):
+ * el color depende de la POSICIÓN del sector en el orden configurado —
+ * determinista y estable aunque el usuario renombre un sector. */
+const PALETA_SECTORES = [
+  "#5b5bd6", // 1º violeta (artboard)
+  "#ffc53d", // 2º ámbar (artboard)
+  // El teal #12A594 queda reservado para "Sin asignar" (así lo usa el
+  // artboard: violeta / ámbar / teal con dos sectores configurados).
+  "#f76b15", // 3º naranja
+  "#0ea5e9", // 4º cielo
+  "#a855f7", // 5º violeta claro
+  "#ec4899", // 6º rosa
+  "#14b8a6", // 7º turquesa
+];
+
+/** Teal del artboard para "Sin asignar" en la leyenda y la barra de
+ * sectores del Resumen Diario (el artboard lo pinta igual que los
+ * sectores, no en gris). */
+export const COLOR_SIN_ASIGNAR = "#12a594";
+
+/** El artboard usa un gris apagado para el puntito del pill "Sin asignar"
+ * dentro de la fila (la leyenda y la barra sí van en teal): la fila marca
+ * la ausencia de sector, la barra muestra su porción del salón. */
+export const COLOR_PUNTO_SIN_ASIGNAR = "#71717a";
+
+/** Mapa slug → color por posición en el orden configurado; si hubiera
+ * más sectores que colores, la paleta cicla. */
+export function coloresDeSectores(sectores: { slug: string }[]): Map<string, string> {
+  const mapa = new Map<string, string>();
+  sectores.forEach((s, i) => mapa.set(s.slug, PALETA_SECTORES[i % PALETA_SECTORES.length]));
+  return mapa;
+}
+
 let configurados: EstadoConfig[] | null = null;
+
+/** Sectores configurados; arranca vacío (vacío = sin sectores, no error). */
+let sectoresConfig: SectorConfig[] = [];
 
 function hashSlug(slug: string): number {
   let hash = 0;
@@ -123,6 +186,65 @@ export async function cargarEstados(url: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+function sectoresNormalizados(rows: unknown): SectorConfig[] {
+  if (!Array.isArray(rows)) return [];
+  const filas: SectorConfig[] = [];
+  for (const row of rows) {
+    if (typeof row !== "object" || row === null) continue;
+    const r = row as Record<string, unknown>;
+    if (typeof r.slug !== "string" || typeof r.nombre !== "string") continue;
+    // Ubicaciones: se tolera que falten, pero cada una tiene que tener
+    // los mismos invariantes que el sector (nombre y slug string).
+    const ubicaciones: UbicacionConfig[] = [];
+    if (Array.isArray(r.ubicaciones)) {
+      for (const u of r.ubicaciones) {
+        if (typeof u !== "object" || u === null) continue;
+        const ru = u as Record<string, unknown>;
+        if (typeof ru.slug !== "string" || typeof ru.nombre !== "string") continue;
+        ubicaciones.push({
+          id: typeof ru.id === "number" ? ru.id : 0,
+          sector_slug: typeof ru.sector_slug === "string" ? ru.sector_slug : r.slug,
+          nombre: ru.nombre,
+          slug: ru.slug,
+          orden: typeof ru.orden === "number" ? ru.orden : 0,
+        });
+      }
+    }
+    filas.push({
+      id: typeof r.id === "number" ? r.id : 0,
+      nombre: r.nombre,
+      slug: r.slug,
+      orden: typeof r.orden === "number" ? r.orden : 0,
+      ubicaciones,
+    });
+  }
+  return filas;
+}
+
+/** Descarga la lista de sectores (con sus ubicaciones anidadas). Nunca
+ * lanza: si falla, los selects muestran sólo "Sin asignar". Devuelve true
+ * si quedó cargada alguna fila (una lista vacía es válida, no un fallo). */
+export async function cargarSectores(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return false;
+    sectoresConfig = sectoresNormalizados(await res.json());
+    return sectoresConfig.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Los sectores configurados (vacío si el backend no cargó). */
+export function sectoresConfigurados(): SectorConfig[] {
+  return sectoresConfig;
+}
+
+/** Ubicaciones de un sector dado (vacío si el sector no existe). */
+export function ubicacionesDeSector(sectorSlug: string): UbicacionConfig[] {
+  return sectoresConfig.find((s) => s.slug === sectorSlug)?.ubicaciones ?? [];
 }
 
 /** El nombre (label) del estado: configurado > base > el slug crudo. */

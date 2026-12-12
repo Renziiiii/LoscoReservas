@@ -1,13 +1,18 @@
 /*
  * Design tokens semánticos — FUENTE ÚNICA compartida por el SPA
- * (web/src/app.css) y el dashboard server-rendered (web/src/dashboard.css),
- * con la filosofía de Chatwoot (theme/colors.js + _next-colors.scss):
+ * (web/src/app.css) y el dashboard server-rendered (web/src/dashboard.css).
  *
- * - Los componentes NUNCA consumen colores crudos (zinc-300, blue-600…):
- *   consumen roles — brand, surface, line, muted, danger, ok, warning —
- *   definidos una sola vez acá.
- * - Un solo color institucional: --brand-rgb (blue-600 #2563eb).
- * - Dark mode por clase (como Chatwoot darkMode: 'class'): las MISMAS
+ * Fuente de los valores: los roles semánticos de Chatwoot v4.20.1
+ * (app/javascript/dashboard/assets/scss/_next-colors.scss; la marca viene
+ * de theme/colors.js). Una sola paleta para TODAS las vistas: los
+ * componentes NUNCA consumen colores crudos — consumen roles definidos
+ * una sola vez acá.
+ *
+ * Los valores marcados DERIVADO no están en _next-colors.scss: se
+ * obtuvieron con color-mix sobre el rol correspondiente (superficie,
+ * línea o el color base de la escala) para no inventar un gris propio.
+ *
+ - Dark mode por clase (como Chatwoot darkMode: 'class'): las MISMAS
  *   variables cambian de valor bajo `.dark` en <html>; los componentes no
  *   tienen variantes dark propias. El default sigue prefers-color-scheme:
  *   el init inline en index.html/iframe.html/base.html pone la clase antes
@@ -26,85 +31,78 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* --- primitivos (formato RGB crudo, como Chatwoot) ---
-   * Escala zinc de Tailwind y la brand fija #2563eb (blue-600). Los
-   * componentes no las usan directo: alimentan los roles de abajo. */
-  --white: 255 255 255;
-  --brand-rgb: 37 99 235; /* #2563eb — ÚNICO color institucional (S2) */
-  --brand-hover-rgb: 29 78 216; /* blue-700 */
-  --brand-dark-rgb: 59 130 246; /* blue-500 */
-  --brand-dark-hover-rgb: 96 165 250; /* blue-400 */
-  --zinc-50: 250 250 250;
-  --zinc-100: 244 244 245;
-  --zinc-200: 228 228 231;
-  --zinc-300: 212 212 216;
-  --zinc-400: 161 161 170;
-  --zinc-500: 113 113 122;
-  --zinc-600: 82 82 91;
-  --zinc-700: 63 63 70;
-  --zinc-800: 39 39 42;
-  --zinc-900: 24 24 27;
-  --zinc-950: 9 9 11;
-
-  /* --- roles semánticos (tema claro) --- */
-  --background: rgb(var(--zinc-50));
-  --surface: rgb(var(--white));
-  --surface-hover: rgb(var(--zinc-50));
-  --surface-active: rgb(var(--zinc-100));
-  --line-weak: rgb(var(--zinc-100));
-  --line: rgb(var(--zinc-200));
-  --line-strong: rgb(var(--zinc-300));
-  --fg: rgb(var(--zinc-900));
-  --muted: rgb(var(--zinc-500));
-  --faint: rgb(var(--zinc-400));
-  --brand: rgb(var(--brand-rgb));
-  --brand-hover: rgb(var(--brand-hover-rgb));
-  --brand-soft: color-mix(in oklab, rgb(var(--brand-rgb)) 10%, rgb(var(--white)));
-  --brand-text: color-mix(in oklab, rgb(var(--brand-rgb)) 80%, black);
-  --on-brand: rgb(var(--white));
-  --danger: rgb(220 38 38); /* red-600 */
-  --danger-hover: rgb(185 28 28); /* red-700 */
-  --danger-soft: rgb(254 226 226); /* red-100 */
-  --danger-surface: rgb(254 242 242); /* red-50 */
-  --danger-text: rgb(153 27 27); /* red-800 */
-  --ok: rgb(13 148 136); /* teal-600 */
-  --ok-surface: rgb(240 253 250); /* teal-50 */
-  --ok-text: rgb(17 94 89); /* teal-800 */
-  --warning: rgb(217 119 6); /* amber-600 */
-  --warning-surface: rgb(255 251 235); /* amber-50 */
-  --warning-text: rgb(180 83 9); /* amber-700 */
+  /* --- roles semánticos (tema claro) — _next-colors.scss v4.20.1 --- */
+  --background: #f7f7f7; /* --background-color */
+  --surface: #fefefe; /* --surface-1: paneles e iframe */
+  /* DERIVADO: --solid-2 es "4% más oscuro que la superficie". */
+  --surface-hover: color-mix(in oklab, var(--surface) 96%, black);
+  /* DERIVADO: --solid-3 es "8% más oscuro que la superficie". */
+  --surface-active: color-mix(in oklab, var(--surface) 92%, black);
+  --line-weak: #eaeaea; /* --border-weak */
+  --line: #e2e3e7; /* --border-strong */
+  /* DERIVADO: un paso más marcado que --line (no documentado). */
+  --line-strong: color-mix(in oklab, var(--line) 85%, black);
+  --fg: #1c2024; /* slate-12 */
+  --muted: #60646c; /* slate-11 */
+  --faint: #8b8b98; /* slate-9 */
+  --brand: #2781f6; /* n.brand, literal en ambos modos */
+  /* DERIVADO: hover de marca no documentado — un paso más oscuro (en
+   * oscuro va al revés, más claro: ver .dark). */
+  --brand-hover: color-mix(in oklab, var(--brand) 85%, black);
+  /* primary-soft = brand + alpha 1a (≈10%): mezcla con transparente para
+   * que quede idéntica sobre cualquier superficie. */
+  --brand-soft: color-mix(in srgb, var(--brand) 10%, transparent);
+  --brand-text: #1073e9; /* blue-11 */
+  --on-brand: #ffffff;
+  --ok: #0d9b8a; /* teal-10 */
+  /* --- DERIVADOS de ok/warning/danger (no documentados): --- */
+  /* surface = tinte opaco sobre la superficie; soft = tinte translúcido
+   * (el mismo tratamiento que brand-soft); text = un paso de contraste
+   * para texto sobre superficie (en oscuro se aclara: ver .dark). */
+  --ok-surface: color-mix(in oklab, var(--ok) 8%, var(--surface));
+  --ok-text: color-mix(in oklab, var(--ok) 70%, black);
+  --warning: #ffba18; /* amber-10 */
+  --warning-surface: color-mix(in oklab, var(--warning) 8%, var(--surface));
+  --warning-text: color-mix(in oklab, var(--warning) 70%, black);
+  --danger: #e54666; /* ruby-9 */
+  --danger-hover: color-mix(in oklab, var(--danger) 85%, black);
+  --danger-soft: color-mix(in srgb, var(--danger) 15%, transparent);
+  --danger-surface: color-mix(in oklab, var(--danger) 8%, var(--surface));
+  --danger-text: color-mix(in oklab, var(--danger) 70%, black);
 }
 
 .dark {
-  /* --- roles semánticos (tema oscuro): superficies invertidas de a
-   * poco, texto claro, brand más clara para contraste sobre fondo
-   * oscuro (misma idea que las escalas dark de Chatwoot). --- */
-  --background: rgb(var(--zinc-950));
-  --surface: rgb(var(--zinc-900));
-  --surface-hover: rgb(var(--zinc-800));
-  --surface-active: rgb(var(--zinc-700));
-  --line-weak: rgb(var(--zinc-800));
-  --line: rgb(var(--zinc-700));
-  --line-strong: rgb(var(--zinc-600));
-  --fg: rgb(var(--zinc-50));
-  --muted: rgb(var(--zinc-400));
-  --faint: rgb(var(--zinc-500));
-  --brand: rgb(var(--brand-dark-rgb));
-  --brand-hover: rgb(var(--brand-dark-hover-rgb));
-  --brand-soft: color-mix(in oklab, rgb(var(--brand-dark-rgb)) 16%, rgb(var(--zinc-900)));
-  --brand-text: rgb(147 197 253); /* blue-300 */
-  --on-brand: rgb(var(--white));
-  --danger: rgb(239 68 68); /* red-500 */
-  --danger-hover: rgb(248 113 113); /* red-400 */
-  --danger-soft: color-mix(in oklab, rgb(239 68 68) 20%, rgb(var(--zinc-900)));
-  --danger-surface: color-mix(in oklab, rgb(239 68 68) 12%, rgb(var(--zinc-900)));
-  --danger-text: rgb(252 165 165); /* red-300 */
-  --ok: rgb(45 212 191); /* teal-400 */
-  --ok-surface: color-mix(in oklab, rgb(45 212 191) 12%, rgb(var(--zinc-900)));
-  --ok-text: rgb(153 246 228); /* teal-200 */
-  --warning: rgb(251 191 36); /* amber-400 */
-  --warning-surface: color-mix(in oklab, rgb(251 191 36) 12%, rgb(var(--zinc-900)));
-  --warning-text: rgb(252 211 77); /* amber-300 */
+  /* --- roles semánticos (tema oscuro) — _next-colors.scss v4.20.1 --- */
+  --background: #1c1d20; /* --background-color */
+  --surface: #141517; /* --surface-1: paneles e iframe */
+  --surface-hover: #1d1e24; /* --solid-2 */
+  --surface-active: #2c2d36; /* --solid-3 */
+  --line-weak: #1f1f25; /* --border-weak */
+  --line: #2e2d32; /* --border-strong */
+  /* DERIVADO: un paso más marcado que --line (no documentado). */
+  --line-strong: color-mix(in oklab, var(--line) 88%, white);
+  --fg: #edeef0; /* slate-12 */
+  --muted: #b0b4ba; /* slate-11 */
+  --faint: #777b84; /* slate-9 */
+  --brand: #2781f6; /* n.brand, literal en ambos modos */
+  /* DERIVADO: hover de marca no documentado — en oscuro un paso más
+   * claro (en claro va al revés, más oscuro). */
+  --brand-hover: color-mix(in oklab, var(--brand) 85%, white);
+  /* primary-soft = brand + alpha 1a (≈10%). */
+  --brand-soft: color-mix(in srgb, var(--brand) 10%, transparent);
+  --brand-text: #7eb6ff; /* blue-11 oscuro */
+  --on-brand: #ffffff;
+  --ok: #0eb39e; /* teal-10 */
+  --ok-surface: color-mix(in oklab, var(--ok) 12%, var(--surface));
+  --ok-text: color-mix(in oklab, var(--ok) 80%, white);
+  --warning: #ffd60a; /* amber-10 */
+  --warning-surface: color-mix(in oklab, var(--warning) 12%, var(--surface));
+  --warning-text: color-mix(in oklab, var(--warning) 80%, white);
+  --danger: #e54666; /* ruby-9 */
+  --danger-hover: color-mix(in oklab, var(--danger) 85%, white);
+  --danger-soft: color-mix(in srgb, var(--danger) 15%, transparent);
+  --danger-surface: color-mix(in oklab, var(--danger) 12%, var(--surface));
+  --danger-text: color-mix(in oklab, var(--danger) 80%, white);
 }
 
 :root {

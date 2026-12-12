@@ -888,3 +888,161 @@ def test_iframe_app_incluye_logica_de_colores(tmp_path):
         html = client.get("/iframe/app?key=" + EMBED_KEY).text
         assert "estados.json" in html
         assert "estiloColorEstado" in html
+
+
+# --- T4 (sector-ubicacion): GET /iframe/sectores.json + par sector/
+# ubicación validado con la MISMA regla del CRUD (app/sectores.py), nunca
+# duplicada. ---
+
+
+def _sector_json(client, nombre, ubicaciones=()):
+    """Crea un sector (+ ubicaciones) por la API autenticada y devuelve
+    la fila anidada de GET /api/sectores."""
+    _login(client)
+    creada = client.post("/api/sectores", json={"nombre": nombre})
+    assert creada.status_code == 201, creada.text
+    slug = creada.json()["slug"]
+    for ubicacion in ubicaciones:
+        resp = client.post(
+            f"/api/sectores/{slug}/ubicaciones", json={"nombre": ubicacion}
+        )
+        assert resp.status_code == 201, resp.text
+    filas = client.get("/api/sectores").json()
+    client.headers.pop("Authorization")
+    return next(f for f in filas if f["slug"] == slug)
+
+
+def test_iframe_sectores_json_misma_estructura_que_api(tmp_path):
+    """GET /iframe/sectores.json devuelta la MISMA lista anidada que
+    /api/sectores (sector + ubicaciones), autorizada por la embed key
+    igual que /iframe/estados.json — el iframe no puede loguearse."""
+    app = create_app(_make_iframe_settings(tmp_path))
+    with TestClient(app) as client:
+        esperado = _sector_json(client, "Salon", ubicaciones=("Ventana", "Barra"))
+        _sector_json(client, "Patio", ubicaciones=("Jardin",))
+
+        response = client.get("/iframe/sectores.json", params={"key": EMBED_KEY})
+        assert response.status_code == 200, response.text
+        filas = response.json()
+        assert [f["slug"] for f in filas] == ["salon", "patio"]
+        assert filas[0] == esperado
+        assert [u["slug"] for u in filas[0]["ubicaciones"]] == ["ventana", "barra"]
+        assert [u["slug"] for u in filas[1]["ubicaciones"]] == ["jardin"]
+
+
+def test_iframe_sectores_json_wrong_or_missing_key_403(tmp_path):
+    app = create_app(_make_iframe_settings(tmp_path))
+    with TestClient(app) as client:
+        assert client.get("/iframe/sectores.json", params={"key": "nope"}).status_code == 403
+        assert client.get("/iframe/sectores.json").status_code == 403
+
+
+def test_iframe_create_valida_par_sector_ubicacion(tmp_path):
+    """POST del iframe: la regla del par es la de app/sectores.py —
+    par válido se persiste, desconocido/roto da 422 y no guarda nada."""
+    app = create_app(_make_iframe_settings(tmp_path))
+    with TestClient(app) as client:
+        _sector_json(client, "Salon", ubicaciones=("Ventana",))
+
+        # Par válido: el slug validado queda guardado.
+        ok = client.post(
+            "/iframe/reservas.json",
+            params={"key": EMBED_KEY},
+            json=_payload(sector="salon", ubicacion="ventana"),
+        )
+        assert ok.status_code == 201, ok.text
+        assert ok.json()["sector"] == "salon"
+        assert ok.json()["ubicacion"] == "ventana"
+
+        # Sector desconocido → 422 y nada almacenado.
+        assert client.post(
+            "/iframe/reservas.json",
+            params={"key": EMBED_KEY},
+            json=_payload(nombre="Mal Sector", sector="inexistente"),
+        ).status_code == 422
+
+        # Ubicación de otro sector → 422 (S7).
+        assert client.post(
+            "/iframe/reservas.json",
+            params={"key": EMBED_KEY},
+            json=_payload(nombre="Mal Par", sector="salon", ubicacion="jardin"),
+        ).status_code == 422
+
+        # Sin los campos el POST sigue siendo válido (S6, legacy).
+        legacy = client.post(
+            "/iframe/reservas.json", params={"key": EMBED_KEY}, json=_payload()
+        )
+        assert legacy.status_code == 201
+        assert legacy.json()["sector"] is None
+        assert legacy.json()["ubicacion"] is None
+
+        listed = client.get(
+            "/iframe/reservas.json",
+            params={"tel": "5491155551234", "todas": "1", "key": EMBED_KEY},
+        )
+        # 2 válidas (par + legacy): los 422 no guardaron nada.
+        assert len(listed.json()) == 2
+
+
+def test_iframe_patch_valida_par_sector_ubicacion(tmp_path):
+    """PATCH del iframe: misma regla de app/reservas.py — cambiar sólo el
+    sector limpia una ubicación que ya no corresponde; un par roto da 422
+    y deja la reserva como estaba."""
+    app = create_app(_make_iframe_settings(tmp_path))
+    with TestClient(app) as client:
+        _sector_json(client, "Salon", ubicaciones=("Ventana", "Barra"))
+        _sector_json(client, "Patio", ubicaciones=("Jardin",))
+        creada = client.post(
+            "/iframe/reservas.json",
+            params={"key": EMBED_KEY},
+            json=_payload(sector="salon", ubicacion="ventana"),
+        )
+        assert creada.status_code == 201
+        rid = creada.json()["id"]
+
+        # Par roto: 422 y la reserva NO cambia.
+        rota = client.patch(
+            f"/iframe/reservas/{rid}.json",
+            params={"key": EMBED_KEY},
+            json={"sector": "patio", "ubicacion": "ventana"},
+        )
+        assert rota.status_code == 422
+        listed = client.get(
+            "/iframe/reservas.json", params={"tel": "5491155551234", "key": EMBED_KEY}
+        )
+        assert listed.json()[0]["sector"] == "salon"
+        assert listed.json()[0]["ubicacion"] == "ventana"
+
+        # Cambiar sólo el sector: la ubicación vieja se limpia (no falla).
+        cambio = client.patch(
+            f"/iframe/reservas/{rid}.json",
+            params={"key": EMBED_KEY},
+            json={"sector": "patio"},
+        )
+        assert cambio.status_code == 200, cambio.text
+        assert cambio.json()["sector"] == "patio"
+        assert cambio.json()["ubicacion"] is None
+
+
+def test_iframe_json_list_includes_sector_ubicacion(tmp_path):
+    """La lista del iframe alimenta el draft del panel: tiene que exponer
+    los slugs guardados (o null) igual que la API del dashboard."""
+    app = create_app(_make_iframe_settings(tmp_path))
+    with TestClient(app) as client:
+        _sector_json(client, "Salon", ubicaciones=("Ventana",))
+        client.post(
+            "/iframe/reservas.json",
+            params={"key": EMBED_KEY},
+            json=_payload(sector="salon", ubicacion="ventana"),
+        )
+        client.post(
+            "/iframe/reservas.json",
+            params={"key": EMBED_KEY},
+            json=_payload(fecha="2026-12-31"),
+        )
+        listed = client.get(
+            "/iframe/reservas.json", params={"tel": "5491155551234", "key": EMBED_KEY}
+        )
+        assert listed.status_code == 200
+        pares = {(r["sector"], r["ubicacion"]) for r in listed.json()}
+        assert pares == {("salon", "ventana"), (None, None)}
