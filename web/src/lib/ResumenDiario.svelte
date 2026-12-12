@@ -279,7 +279,7 @@
 
 <!-- Las 3 KPI comparten UNA tarjeta (el artboard las une con divisores
 verticales de 1px). Esquinas rectas: la convención del dashboard. -->
-<div class="losco-resumen grid grid-cols-1 divide-y divide-line border border-line bg-surface lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+<div class="grid grid-cols-1 divide-y divide-line border border-line bg-surface lg:grid-cols-3 lg:divide-x lg:divide-y-0">
   <!-- 1 · FECHA DE SERVICIO: día + fecha larga + navegación -->
   <section class="flex flex-col gap-5 p-4" aria-label="Fecha de servicio">
     <div class="flex items-center justify-between gap-2">
@@ -309,7 +309,7 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
   <section class="flex flex-col gap-4 p-4" aria-label="Total de reservas">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-[10px] font-semibold uppercase tracking-wider text-muted">Total de reservas</h2>
-      <span class="losco-chip-teal rounded border px-1.5 py-0.5 text-[10px] font-bold">
+      <span class="rounded border border-ok/35 bg-ok/10 px-1.5 py-0.5 text-[10px] font-bold text-ok-text" data-testid="chip-senas">
         Señas: {formatoARS(senas)}
       </span>
     </div>
@@ -318,7 +318,7 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
       <span class="pb-1 text-[11px] leading-tight text-muted">
         <span data-testid="label-reservas">{delDia.length === 1 ? "Reserva" : "Reservas"}</span>
         {#if estadoLlegada}
-          <span class="losco-aviso block font-medium" data-testid="llegadas">
+          <span class="block font-medium text-warning" data-testid="llegadas">
             {llegaron} de {vigentes.length} llegaron
           </span>
         {/if}
@@ -328,7 +328,7 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
     que el selector de vistas del header. Si los estados no entran, se
     arrastran con la barra horizontal — nunca se parte en dos renglones. -->
     <div
-      class="losco-strip losco-tira mt-auto flex items-center gap-0.5 rounded border border-line p-0.5"
+      class="losco-strip mt-auto flex items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
       role="group"
       aria-label="Filtrar por estado"
       bind:this={tiraEl}
@@ -337,16 +337,16 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
       <button
         type="button"
         class="rounded border px-2 py-1 text-[10px] font-bold {filtroEstado === null
-          ? 'losco-chip-azul'
-          : 'border-transparent text-muted hover:bg-surface-hover hover:text-fg'}"
+          ? 'border-brand/35 bg-brand/10 text-brand-text'
+          : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
         onclick={() => (filtroEstado = null)}
       >Todas</button>
       {#each estados as slug (slug)}
         <button
           type="button"
           class="rounded border px-2 py-1 text-[10px] font-medium {filtroEstado === slug
-            ? 'losco-chip-azul'
-            : 'border-transparent text-muted hover:bg-surface-hover hover:text-fg'}"
+            ? 'border-brand/35 bg-brand/10 text-brand-text'
+            : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
           onclick={() => (filtroEstado = filtroEstado === slug ? null : slug)}
         >
           <i class="mr-1 inline-block h-[5px] w-[5px] rounded-full align-middle" style="background: {coloresEstado(slug).bg}"></i>{nombreDeEstado(slug)}
@@ -375,7 +375,7 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
     <h2 class="text-[10px] font-semibold uppercase tracking-wider text-muted">Cantidad de personas</h2>
     <div class="flex items-end justify-between gap-2">
       <p class="flex items-end gap-2">
-        <span class="losco-numero-azul text-4xl leading-none" data-testid="total-personas">{personas}</span>
+        <span class="text-4xl leading-none text-brand" data-testid="total-personas">{personas}</span>
         <span class="pb-1 text-[11px] text-muted" data-testid="label-personas">{personas === 1 ? "persona" : "personas"}</span>
       </p>
       <p class="pb-1 text-right text-[11px] leading-tight">
@@ -411,10 +411,10 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
 </div>
 
 <!-- DETALLES DE CADA RESERVA -->
-<section class="losco-resumen mt-4 border border-line bg-surface" aria-label="Detalles de cada reserva">
+<section class="mt-4 border border-line bg-surface" aria-label="Detalles de cada reserva">
   <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line-weak bg-surface-hover px-4 py-3">
     <div class="flex items-center gap-2.5">
-      <span class="losco-acento h-4 w-0.5 rounded-sm" aria-hidden="true"></span>
+      <span class="h-4 w-0.5 rounded-sm bg-brand" data-testid="acento" aria-hidden="true"></span>
       <h2 class="text-xs font-semibold uppercase tracking-wider text-fg">Detalles de cada reserva</h2>
       <span class="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted" data-testid="contador-visible">
         {selloVisibles}

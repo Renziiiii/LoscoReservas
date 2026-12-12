@@ -293,30 +293,41 @@ test.describe("Resumen Diario", () => {
 
     // Y el último chip, al que se llegó arrastrando, se puede clickear.
     await chips.last().click();
-    await expect(chips.last()).toHaveClass(/losco-chip-azul/);
+    await expect(chips.last()).toHaveClass(/bg-brand\/10/);
   });
 
-  test.describe("paleta del artboard (01 · Resumen Diario)", () => {
-    // El artboard está dibujado sólo en oscuro: sus hex se verifican ahí.
+  test.describe("paleta unificada (roles de Chatwoot v4.20.1, tokens.css)", () => {
+    // Los roles viven en tokens.css: brand #2781F6 en ambos modos; el
+    // teal/ok del artboard es el rol --ok. Los valores derivados con
+    // color-mix llegan al computed como oklab(...) sin resolver — se
+    // pinea el string que devuelve este Chromium.
     test.use({ colorScheme: "dark" });
 
-    test("usa el azul #2781F6 y el teal #12A594 del artboard, no la marca", async ({ page }) => {
+    test("usa los roles de marca y ok (no grises propios)", async ({ page }) => {
       await mockDashboardApi(page);
       await page.goto("/static/calendar/index.html");
 
       // Acento azul: número de personas y barra del título del panel.
       await expect(page.getByTestId("total-personas")).toHaveCSS("color", "rgb(39, 129, 246)");
-      await expect(page.locator(".losco-acento")).toHaveCSS("background-color", "rgb(39, 129, 246)");
+      await expect(page.getByTestId("acento")).toHaveCSS("background-color", "rgb(39, 129, 246)");
 
-      // Chip activo del filtro y chip de señas: azul y teal del artboard.
+      // Chip activo del filtro: brand-soft/brand-text; chip de señas:
+      // ok-surface/ok-text (el teal del artboard, ahora rol --ok).
       const activo = page
         .getByRole("group", { name: "Filtrar por estado" })
         .getByRole("button", { name: "Todas" });
       await expect(activo).toHaveCSS("color", "rgb(126, 182, 255)");
-      await expect(page.locator(".losco-chip-teal")).toHaveCSS("color", "rgb(11, 216, 182)");
+      await expect(page.getByTestId("chip-senas")).toHaveCSS(
+        "color",
+        "oklab(0.750405 -0.0981976 -0.000512254)",
+      );
+      await expect(page.getByTestId("chip-senas")).toHaveCSS(
+        "border-color",
+        "oklab(0.688007 -0.122758 -0.000645339 / 0.35)",
+      );
 
-      // "X de Y llegaron" en el ámbar #FFCA16 del artboard.
-      await expect(page.getByTestId("llegadas")).toHaveCSS("color", "rgb(255, 202, 22)");
+      // "X de Y llegaron" en el ámbar del rol --warning (#FFD60A oscuro).
+      await expect(page.getByTestId("llegadas")).toHaveCSS("color", "rgb(255, 214, 10)");
 
       // "Sin asignar" es teal en la leyenda y la barra (así lo pinta el
       // artboard): es el último dot del KPI de personas.

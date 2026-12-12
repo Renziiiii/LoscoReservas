@@ -57,7 +57,8 @@ test.describe("sistema en modo oscuro", () => {
     expect(estado.claseHtml).toContain("dark");
     expect(estado.esquema).toBe("dark");
     expect(await blancosBajoMain(page)).toBe(0);
-    expect(estado.colorDia).toBe("rgb(255, 255, 255)");
+    // El número del día lo pinta --fc-forma-foreground → --fg (#EDEEF0).
+    expect(estado.colorDia).toBe("rgb(237, 238, 240)");
   });
 
   test("el iframe de Chatwoot también queda oscuro", async ({ page }) => {
@@ -89,6 +90,7 @@ test.describe("sistema en modo oscuro", () => {
 
     expect(estado.esquema).toBe("dark");
     expect(estado.fondosBlancos).toBe(0);
-    expect(estado.colorDia).toBe("rgb(255, 255, 255)");
+    // --fc-forma-foreground → --fg (#EDEEF0), igual que el dashboard.
+    expect(estado.colorDia).toBe("rgb(237, 238, 240)");
   });
 });
