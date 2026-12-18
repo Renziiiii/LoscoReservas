@@ -21,6 +21,7 @@
   import type { Calendar, CalendarOptions } from "fullcalendar";
   import FullCalendarHost from "./FullCalendarHost.svelte";
   import InputTelefono from "./InputTelefono.svelte";
+  import InputDinero from "./InputDinero.svelte";
   import SelectEstado from "./SelectEstado.svelte";
   import {
     estadoOcupacion,
@@ -84,6 +85,8 @@
      * como etiqueta rápida; vacíos viajan `null` al backend — ver
      * guardar() y cargarDraft(). Igual que el drawer (App.svelte). */
     sena_abonada: null as number | null,
+    /** Total acordado en pesos (null = sin total), junto a la seña. */
+    total_acordado: null as number | null,
     motivo: "",
     detalles: "",
     enviar_recordatorio: true,
@@ -115,6 +118,7 @@
       ubicacion: r.ubicacion ?? "",
       // T9: NULL del backend = vacío en el draft.
       sena_abonada: r.sena_abonada ?? null,
+      total_acordado: r.total_acordado ?? null,
       motivo: r.motivo ?? "",
       detalles: r.detalles ?? "",
       enviar_recordatorio: r.enviar_recordatorio ?? true,
@@ -145,6 +149,7 @@
       sector: "",
       ubicacion: "",
       sena_abonada: null,
+      total_acordado: null,
       motivo: "",
       detalles: "",
       enviar_recordatorio: true,
@@ -283,6 +288,10 @@
         sena_abonada:
           typeof draft.sena_abonada === "number" && Number.isFinite(draft.sena_abonada)
             ? draft.sena_abonada
+            : null,
+        total_acordado:
+          typeof draft.total_acordado === "number" && Number.isFinite(draft.total_acordado)
+            ? draft.total_acordado
             : null,
         // T9 (S10): motivo vacío → `null`.
         motivo: draft.motivo || null,
@@ -748,13 +757,11 @@ fondo y el botón Cerrar. -->
         drawer (App.svelte). -->
         <label class="flex flex-col gap-0.5">
           <span class="text-muted">Seña abonada ($)</span>
-          <input
-            class="rounded border border-line-strong bg-surface text-fg px-2 py-1"
-            type="number"
-            min="0"
-            step="100"
-            bind:value={draft.sena_abonada}
-          />
+          <InputDinero bind:value={draft.sena_abonada} />
+        </label>
+        <label class="flex flex-col gap-0.5">
+          <span class="text-muted">Total Acordado ($)</span>
+          <InputDinero bind:value={draft.total_acordado} />
         </label>
         <label class="flex flex-col gap-0.5">
           <span class="text-muted">Motivo</span>

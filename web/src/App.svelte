@@ -16,6 +16,7 @@
   import ResumenDiario from "./lib/ResumenDiario.svelte";
   import { autoGrow } from "./lib/autoGrow";
   import InputTelefono from "./lib/InputTelefono.svelte";
+  import InputDinero from "./lib/InputDinero.svelte";
   // Look vanilla de FullCalendar (como los demos): theme forma + paleta blue.
   // Estos imports van DESPUÉS de app.css (ver app.css: cascade a propósito).
   import "fullcalendar/skeleton.css";
@@ -56,6 +57,8 @@
      * como etiqueta rápida; vacíos viajan `null` al backend — ver
      * guardar() y cargarDraft(). */
     sena_abonada: null as number | null,
+    /** Total acordado en pesos (null = sin total), junto a la seña. */
+    total_acordado: null as number | null,
     motivo: "",
     detalles: "",
     enviar_recordatorio: true,
@@ -147,6 +150,7 @@
       ubicacion: r.ubicacion ?? "",
       // T8: NULL del backend = vacío en el draft.
       sena_abonada: r.sena_abonada ?? null,
+      total_acordado: r.total_acordado ?? null,
       motivo: r.motivo ?? "",
       detalles: r.detalles ?? "",
       enviar_recordatorio: r.enviar_recordatorio ?? true,
@@ -176,6 +180,7 @@
       sector: "",
       ubicacion: "",
       sena_abonada: null,
+      total_acordado: null,
       motivo: "",
       detalles: "",
       enviar_recordatorio: true,
@@ -258,6 +263,10 @@
         sena_abonada:
           typeof draft.sena_abonada === "number" && Number.isFinite(draft.sena_abonada)
             ? draft.sena_abonada
+            : null,
+        total_acordado:
+          typeof draft.total_acordado === "number" && Number.isFinite(draft.total_acordado)
+            ? draft.total_acordado
             : null,
         // T8 (S10): motivo vacío → `null`.
         motivo: draft.motivo || null,
@@ -531,30 +540,47 @@ transform y fuera del árbol de accesibilidad. -->
     <div class="flex-1 overflow-y-auto px-5 py-4">
       <div class="grid grid-cols-2 gap-3 text-sm">
         <label class="col-span-2 flex flex-col gap-1">
-          <span class="text-muted">Nombre</span>
+          <span class="flex items-center gap-1 text-muted">
+            <!-- Usuario (nombre): la persona de contacto; dos siluetas
+            quedan para "Personas" (cubiertos). -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>Nombre
+          </span>
           <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="text" bind:value={draft.nombre} required />
         </label>
         <!-- for= al input tel: un <label> que ENVUELVE al widget
         reenvía el click del título al primer activable del widget (la
         banderita) y abre el dropdown — bug reparado. -->
         <label class="col-span-2 flex flex-col gap-1" for="tel-dashboard">
-          <span class="text-muted">Teléfono</span>
+          <span class="flex items-center gap-1 text-muted">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></svg>Teléfono
+          </span>
           <InputTelefono bind:value={draft.telefono} inputId="tel-dashboard" />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-muted">Fecha</span>
+          <span class="flex items-center gap-1 text-muted">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>Fecha
+          </span>
           <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="date" bind:value={draft.fecha} required />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-muted">Hora</span>
+          <span class="flex items-center gap-1 text-muted">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>Hora
+          </span>
           <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="time" bind:value={draft.hora} required />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-muted">Personas</span>
+          <span class="flex items-center gap-1 text-muted">
+            <!-- Usuarios (personas/cubiertos): dos siluetas, distinta
+            de la silueta sola de "Nombre". -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>Personas
+          </span>
           <input class="rounded border border-line-strong bg-surface text-fg px-2 py-1" type="number" min="1" max="200" bind:value={draft.personas} required />
         </label>
         <div class="flex flex-col gap-1">
-          <span class="text-muted">Estado</span>
+          <span class="flex items-center gap-1 text-muted">
+            <!-- Bandera (estado): el color lo da el select de abajo. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg>Estado
+          </span>
           <!-- Un <select> nativo no puede mostrar la bullet de color de la
           tag: el listbox propio sí (SelectEstado). -->
           <SelectEstado
@@ -569,7 +595,11 @@ transform y fuera del árbol de accesibilidad. -->
         ubicación queda deshabilitada sin sector y sus opciones son sólo
         las del sector elegido (S3). "Sin asignar" = "" en el draft. -->
         <label class="flex flex-col gap-1">
-          <span class="text-muted">Sector</span>
+          <span class="flex items-center gap-1 text-muted">
+            <!-- Grilla/planos (sector): la zona del salón; el punto de
+            mapa queda para la ubicación puntual. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="9" y1="21" x2="9" y2="9" /></svg>Sector
+          </span>
           <select
             class="rounded border border-line-strong bg-surface text-fg px-2 py-1"
             value={draft.sector}
@@ -582,7 +612,10 @@ transform y fuera del árbol de accesibilidad. -->
           </select>
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-muted">Ubicación</span>
+          <span class="flex items-center gap-1 text-muted">
+            <!-- Mismo punto de mapa que la pastilla de ubicación. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>Ubicación
+          </span>
           <select
             class="rounded border border-line-strong bg-surface text-fg px-2 py-1 disabled:opacity-50"
             bind:value={draft.ubicacion}
@@ -599,17 +632,24 @@ transform y fuera del árbol de accesibilidad. -->
         (min 0, step 100), vacío = sin seña (NULL en el backend).
         Motivo: etiqueta rápida libre, máx 60. -->
         <label class="flex flex-col gap-1">
-          <span class="text-muted">Seña abonada ($)</span>
-          <input
-            class="rounded border border-line-strong bg-surface text-fg px-2 py-1"
-            type="number"
-            min="0"
-            step="100"
-            bind:value={draft.sena_abonada}
-          />
+          <span class="flex items-center gap-1 text-muted">
+            <!-- Misma billetera que la pastilla de seña del panel. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /></svg>Seña abonada ($)
+          </span>
+          <InputDinero bind:value={draft.sena_abonada} />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-muted">Motivo</span>
+          <span class="flex items-center gap-1 text-muted">
+            <!-- Mismo recibo que la pastilla de acordado del panel. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>Total Acordado ($)
+          </span>
+          <InputDinero bind:value={draft.total_acordado} />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="flex items-center gap-1 text-muted">
+            <!-- Misma etiqueta que la pastilla de motivo del panel. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.83z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>Motivo
+          </span>
           <input
             class="rounded border border-line-strong bg-surface text-fg px-2 py-1"
             type="text"
@@ -619,7 +659,10 @@ transform y fuera del árbol de accesibilidad. -->
           />
         </label>
         <label class="col-span-2 flex flex-col gap-1">
-          <span class="text-muted">Detalles / Notas Operativas</span>
+          <span class="flex items-center gap-1 text-muted">
+            <!-- Mismo lápiz que el área de detalles del panel. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>Detalles / Notas Operativas
+          </span>
           <!-- Descripción libre: textarea con alto automático (envuelve
           el texto y crece con el contenido). maxlength = límite real
           del backend (app/schemas.py). -->
@@ -634,7 +677,10 @@ transform y fuera del árbol de accesibilidad. -->
         </label>
         <label class="col-span-2 flex items-center gap-2">
           <input type="checkbox" bind:checked={draft.enviar_recordatorio} />
-          <span class="text-muted">Enviar recordatorio por WhatsApp</span>
+          <span class="flex items-center gap-1 text-muted">
+            <!-- Campana (recordatorio). -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>Enviar recordatorio por WhatsApp
+          </span>
         </label>
       </div>
     </div>

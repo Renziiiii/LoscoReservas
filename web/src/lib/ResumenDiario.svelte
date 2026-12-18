@@ -98,6 +98,9 @@
   const vigentes = $derived(delDia.filter((r) => r.estado !== CANCELADA));
   const personas = $derived(vigentes.reduce((acc, r) => acc + r.personas, 0));
   const senas = $derived(delDia.reduce((acc, r) => acc + (r.sena_abonada ?? 0), 0));
+  /** Total acordado del día: suma sobre TODAS las del día (igual criterio
+  * que las señas — es información, no aforo). */
+  const acordado = $derived(delDia.reduce((acc, r) => acc + (r.total_acordado ?? 0), 0));
   /** S5: el renglón cuenta las reservas del día que YA están en el
    * estado configurado — exactamente lo mismo que asigna la acción. El
    * denominador son las vigentes: el artboard muestra "1 de 4 llegaron"
@@ -258,6 +261,10 @@
           // como el formateado ("447042" y "$447.042").
           r.sena_abonada != null ? String(r.sena_abonada) : "",
           r.sena_abonada != null ? formatoARS(r.sena_abonada) : "",
+          // El total acordado se busca igual que la seña (monto crudo y
+          // formateado).
+          r.total_acordado != null ? String(r.total_acordado) : "",
+          r.total_acordado != null ? formatoARS(r.total_acordado) : "",
         ];
         return campos.some((c) => normalizar(c).includes(q));
       })
@@ -316,6 +323,9 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
       <h2 class="text-[10px] font-semibold uppercase tracking-wider text-muted">Total de reservas</h2>
       <span class="rounded border border-ok/35 bg-ok/10 px-1.5 py-0.5 text-[10px] font-bold text-ok-text" data-testid="chip-senas">
         Señas: {formatoARS(senas)}
+      </span>
+      <span class="rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] font-bold text-fg" data-testid="chip-acordado">
+        Acordado: {formatoARS(acordado)}
       </span>
     </div>
     <div class="flex items-end gap-2">
@@ -479,12 +489,18 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
           onkeydown={(e) => { if (e.key === "Enter") onAbrir(r); }}
         >
           <span class="w-[3px] shrink-0 self-stretch" style="background: {coloresEstado(r.estado).bg}"></span>
-          <span class="flex w-24 shrink-0 items-center justify-center border-r border-line-weak py-4 text-xl text-fg">
-            {hhmm(r.hora)}
+          <span class="flex w-24 shrink-0 items-center justify-center gap-1.5 border-r border-line-weak py-4 text-xl text-fg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3 w-3 shrink-0 text-muted" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>{hhmm(r.hora)}
+          </span>
+          <!-- Cantidad de personas: columna igual a la de la hora —
+          mismo tamaño, mismo divisor vertical, misma coherencia. -->
+          <span class="flex w-16 shrink-0 items-center justify-center gap-1.5 border-r border-line-weak py-4 text-xl text-fg">
+            <!-- Silueta: misma que el label "Personas" del modal. -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>{r.personas}
           </span>
           <span class="flex min-w-0 flex-1 flex-col gap-1.5 px-4 py-3">
             <span class="flex items-center gap-2">
-              <span class="truncate text-[15px] text-fg">{r.nombre}</span>
+              <span class="truncate text-lg text-fg">{r.nombre}</span>
               <span
                 class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium"
                 style="background: color-mix(in oklab, {coloresEstado(r.estado).bg} 15%, transparent); border-color: color-mix(in oklab, {coloresEstado(r.estado).bg} 35%, transparent); color: {coloresEstado(r.estado).border}"
@@ -494,12 +510,21 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
               <!-- gap real (no un espacio en el texto): el separador
               quedaba pegado al sector — "Terrazza›Bajo techo". -->
               <span class="inline-flex items-center gap-1.5 rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] text-muted">
-                <i
-                  class="inline-block h-[6px] w-[6px] shrink-0 rounded-full"
-                  style="background: {r.sector
+                <!-- Punto de mapa (ubicación): reemplaza a la bullet redonda
+                y conserva el mismo color de sector (o el gris de "sin
+                asignar") — identifica de un vistazo qué pastilla es. -->
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="h-2.5 w-2.5 shrink-0"
+                  style="color: {r.sector
                     ? (colores.get(r.sector) ?? COLOR_SIN_ASIGNAR)
                     : COLOR_PUNTO_SIN_ASIGNAR}"
-                ></i>
+                ><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>
                 {#if r.sector}
                   <span>{nombreDeSector(r.sector)}</span>
                   {#if r.ubicacion}
@@ -510,17 +535,38 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
                   <span>Sin asignar</span>
                 {/if}
               </span>
-              <span class="rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] font-semibold text-fg">{r.personas} pers.</span>
+
               {#if r.sena_abonada != null}
-                <span class="rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] font-semibold text-ok-text">Seña {formatoARS(r.sena_abonada)}</span>
+                <span class="inline-flex items-center gap-1 rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] font-semibold text-ok-text">
+                  <!-- Billetera (seña): dinero parcial de la reserva. -->
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-2.5 w-2.5 shrink-0" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /></svg>Seña {formatoARS(r.sena_abonada)}
+                </span>
+              {/if}
+              {#if r.total_acordado != null}
+                <span class="inline-flex items-center gap-1 rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] font-semibold text-fg">
+                  <!-- Recibo (acordado): el monto total pactado. -->
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-2.5 w-2.5 shrink-0" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>Acordado {formatoARS(r.total_acordado)}
+                </span>
               {/if}
               {#if r.motivo}
-                <span class="rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] text-muted">{r.motivo}</span>
-              {/if}
-              {#if r.detalles}
-                <span class="max-w-[28rem] truncate rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] text-muted">📝 {r.detalles}</span>
+                <span class="inline-flex items-center gap-1 rounded border border-line bg-surface-active px-1.5 py-0.5 text-[10px] text-muted">
+                  <!-- Etiqueta (motivo): es una etiqueta rápida. -->
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-2.5 w-2.5 shrink-0" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.83z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>{r.motivo}
+                </span>
               {/if}
             </span>
+          </span>
+          <!-- Detalles / notas operativas: su propio área, ocupa todo el
+          espacio libre hasta la columna de "Marcar llegada" (no un chip
+          más): es la nota operativa del día, se lee sin abrir el drawer.
+          Vacío = área vacía, la fila no cambia de alto. -->
+          <span class="flex min-w-0 flex-1 items-center px-4 py-3">
+            {#if r.detalles}
+              <span class="flex items-start gap-1.5 line-clamp-2 whitespace-pre-line text-xs text-muted" title={r.detalles}>
+                <!-- Lápiz (detalles): nota operativa; reemplaza al emoji. -->
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>{r.detalles}
+              </span>
+            {/if}
           </span>
           <!-- Una reserva cancelada no puede llegar: marcaría el estado de
           llegada sobre un grupo que no viene (y volvería al conteo). -->

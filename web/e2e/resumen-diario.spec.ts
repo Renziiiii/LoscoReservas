@@ -387,14 +387,16 @@ test.describe("Resumen Diario", () => {
       const leyenda = page.getByLabel("Cantidad de personas").locator("i");
       await expect(leyenda.last()).toHaveCSS("background-color", "rgb(18, 165, 148)");
 
-      // En la fila el punto es gris y el pill dice "Sin asignar" (el
-      // artboard también lo muestra, no lo omite).
+      // En la fila el ícono de punto de mapa es gris y el pill dice
+      // "Sin asignar" (el artboard también lo muestra, no lo omite).
+      // El ícono (SVG, no la <i> de la leyenda) pinta con `color`; se
+      // lo busca dentro del pill (la fila ya tiene otros SVG: el reloj
+      // de la hora, las siluetas).
       const fila = page.locator("li", { hasText: "Agustina Gomez" });
       await expect(fila.getByText("Sin asignar")).toBeVisible();
-      await expect(fila.locator("i").first()).toHaveCSS(
-        "background-color",
-        "rgb(113, 113, 122)",
-      );
+      await expect(
+        fila.locator("span", { hasText: "Sin asignar" }).locator("svg").first(),
+      ).toHaveCSS("color", "rgb(113, 113, 122)");
     });
   });
 
