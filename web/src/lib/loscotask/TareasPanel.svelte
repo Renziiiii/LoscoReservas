@@ -798,8 +798,9 @@
           {/if}
         </div>
 
-        <!-- Tareas por área -->
-        <div class="p-6">
+        <!-- Tareas por área (L11: flex-col con los chips y la barra al
+        pie del cuadrante, como el filtro de estados de Reservas) -->
+        <div class="flex flex-col p-6">
           <h2 class="text-xs text-muted">Tareas por área</h2>
           <p data-testid="global-tareas" class="mt-0.5 flex items-baseline gap-1.5">
             <span class="text-2xl font-medium text-fg">{totalHechas}/{totalTareas}</span>
@@ -812,7 +813,7 @@
           con borde, activo con tinte brand, bullet 5px y conteo con
           tabular-nums). Si no entran, se arrastran con la barra. -->
           <div
-            class="losco-strip mt-3 flex items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
+            class="losco-strip mt-auto flex items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
             role="group"
             aria-label="Selector de áreas"
           >
@@ -850,7 +851,7 @@
           (ResumenDiario "Sector" bar): pista h-2 rounded-sm con segmentos
           por área contiguos separados por gap-0.5, extremos redondeados. -->
           <div
-            class="mt-2 flex h-2 w-full gap-0.5 overflow-hidden rounded-sm bg-surface-active"
+            class="mt-2 flex h-2 w-full shrink-0 gap-0.5 overflow-hidden rounded-sm bg-surface-active"
             role="img"
             aria-label="Progreso por área"
             data-testid="progress-bar"
