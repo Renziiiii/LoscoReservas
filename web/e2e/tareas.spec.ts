@@ -826,6 +826,46 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(fila).toContainText("Valen");
   });
 
+  test("L11: el filtro de encargado muestra sólo sus tareas y persiste por usuario", async ({ page }) => {
+    await openTareas(page, "cuqui", {
+      tareas: {
+        areas: [
+          {
+            id: 10,
+            nombre: "Caja",
+            color: "#e54666",
+            orden: 0,
+            tareas: [
+              { id: 101, area_id: 10, nombre: "Tarea de Cuqui", resp: "Cuqui", orden: 0 },
+              { id: 102, area_id: 10, nombre: "Tarea de Valen", resp: "Valen", orden: 1 },
+            ],
+          },
+        ],
+        personas: [{ id: 1, nombre: "Cuqui" }, { id: 2, nombre: "Valen" }],
+      },
+    });
+
+    const filtro = page.getByTestId("filtro-encargado");
+    await expect(filtro).toBeEnabled();
+    // Todos por defecto: se ven las dos tareas.
+    await expect(tarea(page, "101")).toBeVisible();
+    await expect(tarea(page, "102")).toBeVisible();
+
+    // Filtrar por Valen: sólo sus tareas.
+    await filtro.selectOption("Valen");
+    await expect(tarea(page, "102")).toBeVisible();
+    await expect(tarea(page, "101")).toHaveCount(0);
+
+    // Preferencia por usuario: persiste tras recargar.
+    await page.reload();
+    await expect(page.getByTestId("filtro-encargado")).toHaveValue("Valen");
+    await expect(tarea(page, "101")).toHaveCount(0);
+
+    // Volver a Todos restaura la planilla completa.
+    await page.getByTestId("filtro-encargado").selectOption("");
+    await expect(tarea(page, "101")).toBeVisible();
+  });
+
   /** Mock del prototipo: 5 áreas, 42 tareas y 12 checks en HOY
    * (Caja 5, Salón PB 3, Ambiente 4), como la semilla del backend. */
   function prototipoSeed(): { areas: AreaApi[]; checks: CheckApi[] } {
@@ -941,11 +981,11 @@ test.describe("LoscoTask — panel de Tareas", () => {
     }
     const anchoHecho = geo.segs.reduce((acc, s) => acc + s.width, 0);
     expect(anchoHecho / geo.ancho).toBeCloseTo(12 / 210, 2);
-    // Chip de Encargado con affordance deshabilitada.
-    const encargado = page.getByTitle("Filtro por encargado: próximamente");
-    await expect(encargado).toContainText("Encargado:");
-    await expect(encargado).toContainText("cuqui");
-    await expect(encargado).toBeDisabled();
+    // L11: el Encargado es un filtro funcional — select con Todos por
+    // defecto (las opciones salen de las personas configuradas).
+    const encargado = page.getByTestId("filtro-encargado");
+    await expect(encargado).toBeEnabled();
+    await expect(encargado).toHaveValue("");
 
     // ‹ › en Por semana mueve el rango una semana completa.
     await page.getByRole("button", { name: "Semana siguiente" }).click();

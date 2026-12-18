@@ -109,6 +109,8 @@
   let soloPendientes = $state(false);
   let editando = $state(false);
   let personas = $state<ApiPersona[]>([]);
+  /** L11: filtro por encargado (resp); null = todos. Preferencia por usuario. */
+  let encargadoFiltro = $state<string | null>(null);
 
   // --- fuente de datos: API o demo fallback ---
   let modoApi = $state(false);
@@ -190,6 +192,10 @@
         ? (ob as Record<string, string>)
         : {}),
     };
+
+    // L11: el filtro de encargado también vive por usuario.
+    const enc = leer(claveEncargado(suf));
+    encargadoFiltro = typeof enc === "string" && enc ? enc : null;
   }
 
   // Cargar al montar y cada vez que llega/cambia el username de la sesión.
@@ -515,9 +521,26 @@
   );
 
   function tareasVisibles(area: AreaDemo): TareaDemo[] {
-    return soloPendientes
-      ? area.tareas.filter((t) => !estaHecha(t, fecha))
-      : area.tareas;
+    return area.tareas
+      .filter((t) => (encargadoFiltro ? t.resp === encargadoFiltro : true))
+      .filter((t) => (soloPendientes ? !estaHecha(t, fecha) : true));
+  }
+
+  /** Opciones del filtro: las personas configuradas (API) o los resp
+   * presentes en los datos demo. */
+  let opcionesEncargado = $derived.by(() => {
+    if (modoApi) return personas.map((p) => p.nombre);
+    const vistos = new Set<string>();
+    for (const a of AREAS_DEMO) for (const t of a.tareas) if (t.resp) vistos.add(t.resp);
+    return [...vistos];
+  });
+
+  function claveEncargado(s = sufijo()): string {
+    return `losco.tareas.encargado.${s}`;
+  }
+  function elegirEncargado(nombre: string): void {
+    encargadoFiltro = nombre || null;
+    guardar(claveEncargado(), encargadoFiltro ?? "");
   }
 
   // --- edición inline (S22/S23/S24, admin + API) ---
@@ -833,16 +856,24 @@
       <!-- Acciones (la línea superior ya viene de divide/borde del
       panel; padding de panel como los cuadrantes) -->
       <div class="flex flex-wrap items-center gap-3 border-t border-line px-6 py-4">
-        <button
-          type="button"
-          disabled
-          title="Filtro por encargado: próximamente"
-          class="inline-flex h-6 cursor-not-allowed items-center gap-1.5 rounded-none bg-surface-hover px-2 text-xs text-muted"
-        >
+        <!-- L11: filtro por encargado funcional (antes estaba decorativo).
+        Filtra las filas por responsable; la preferencia se guarda por
+        usuario (S9). -->
+        <label class="inline-flex h-8 items-center gap-1.5 rounded-none bg-surface-hover px-2 text-xs text-muted">
           <span>Encargado:</span>
-          <span class="font-medium text-fg">{usuario ?? "—"}</span>
-          <span aria-hidden="true">▾</span>
-        </button>
+          <select
+            data-testid="filtro-encargado"
+            aria-label="Filtrar por encargado"
+            value={encargadoFiltro ?? ""}
+            onchange={(e) => elegirEncargado((e.currentTarget as HTMLSelectElement).value)}
+            class="h-6 max-w-[150px] rounded-md border border-line bg-surface px-1.5 text-xs font-medium text-fg outline outline-1 -outline-offset-1 outline-line-weak focus:outline-brand"
+          >
+            <option value="">Todos</option>
+            {#each opcionesEncargado as nombre (nombre)}
+              <option value={nombre}>{nombre}</option>
+            {/each}
+          </select>
+        </label>
         <label class="inline-flex h-8 cursor-pointer items-center gap-2 rounded-none px-2 text-sm text-fg hover:bg-surface-hover">
           <input type="checkbox" bind:checked={soloPendientes} class="h-4 w-4 accent-brand" />
           Solo pendientes
