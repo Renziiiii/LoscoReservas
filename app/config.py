@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     jwt_secret: str = "dev-secret-change-me"
     jwt_expire_minutes: int = 480
 
+    # --- LoscoTask admin (T4, S10-corregida/S13) ---
+    # Comma-separated usernames allowed to write areas/tareas/personas.
+    # Everyone else authenticated can only read and toggle checks.
+    admins: str = ""
+
     # --- Chatwoot / mensajería (T5) ---
     chatwoot_base_url: str = ""
     chatwoot_api_token: str = ""
@@ -56,5 +61,13 @@ class Settings(BaseSettings):
             if username and password:
                 pairs[username] = password
         return pairs
+
+    @property
+    def admin_set(self) -> set[str]:
+        return {
+            username.strip()
+            for username in self.admins.split(",")
+            if username.strip()
+        }
 
     model_config = {"env_prefix": "LOSCO_", "env_file": ".env", "env_file_encoding": "utf-8"}

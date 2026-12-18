@@ -24,6 +24,7 @@ from app.estados import asegurar_estados, router as estados_router
 from app.iframe import router as iframe_router
 from app.reservas import router as reservas_router
 from app.sectores import asegurar_columnas_reserva, router as sectores_router
+from app.tareas import router as tareas_router
 from app.webhooks import router as webhooks_router
 
 
@@ -93,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sectores_router, dependencies=[Depends(get_current_user)])
     app.include_router(webhooks_router)
     app.include_router(reservas_router, dependencies=[Depends(get_current_user)])
+    app.include_router(tareas_router, dependencies=[Depends(get_current_user)])
 
     static_dir = Path(__file__).parent / "static"
     # html=True: sirve index.html para URLs de directorio (bundle del calendario en /static/calendar/).

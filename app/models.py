@@ -9,7 +9,7 @@ exactly the user's list.
 
 from datetime import date, datetime, time
 
-from sqlalchemy import Boolean, Date, Integer, String, Text, Time, UniqueConstraint, func
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text, Time, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -138,3 +138,75 @@ class Reserva(Base):
     invitados_enviada_at: Mapped[datetime | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+# --- LoscoTask (T4, S10-corregida/S12/S13/S14) ---
+# Tables are prefixed `tareas_` so they coexist with the reservas schema in
+# the same SQLite+WAL database. Areas/tareas/personas are admin-managed
+# (S13); checks are toggled by any authenticated user (S10-corregida) and
+# every write appends a row to `tareas_evento` (S14) for future stats.
+
+
+class TareaArea(Base):
+    __tablename__ = "tareas_area"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(120), unique=True)
+    color: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[str] = mapped_column(String(60))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Tarea(Base):
+    __tablename__ = "tareas_tarea"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    area_id: Mapped[int] = mapped_column(
+        ForeignKey("tareas_area.id", ondelete="RESTRICT"), index=True
+    )
+    nombre: Mapped[str] = mapped_column(String(120))
+    resp: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[str] = mapped_column(String(60))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class TareaCheck(Base):
+    __tablename__ = "tareas_check"
+    __table_args__ = (UniqueConstraint("tarea_id", "fecha"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tarea_id: Mapped[int] = mapped_column(
+        ForeignKey("tareas_tarea.id", ondelete="RESTRICT"), index=True
+    )
+    fecha: Mapped[date] = mapped_column(Date)
+    hecho: Mapped[bool] = mapped_column(Boolean, default=False)
+    actualizado_por: Mapped[str] = mapped_column(String(60))
+    updated_at: Mapped[datetime] = mapped_column(
+        server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TareaEvento(Base):
+    """Append-only completion log (S14): every check write inserts one row;
+    the API never updates or deletes events."""
+
+    __tablename__ = "tareas_evento"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tarea_id: Mapped[int] = mapped_column(
+        ForeignKey("tareas_tarea.id", ondelete="RESTRICT"), index=True
+    )
+    fecha: Mapped[date] = mapped_column(Date)
+    usuario: Mapped[str] = mapped_column(String(60))
+    hecho: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class TareaPersona(Base):
+    __tablename__ = "tareas_persona"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(120), unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

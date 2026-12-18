@@ -1,0 +1,390 @@
+"""T4 (S10-corregida, S12-datos, S13, S14) — backend de LoscoTask.
+
+Cubre: permisos admin (escritura areas/tareas/personas) vs cualquier usuario
+autenticado (lectura y checks), CRUD y orden, guards de borrado (409 con
+tareas / con eventos), upsert de checks por fecha con log append-only en
+`tareas_evento`, unicidad 409, area desconocida 404, fecha inválida 422 y
+creacion de las tablas nuevas por el arranque normal de la app.
+"""
+
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+
+TEST_USERS = "admin:adminpass,valen:testpass123"
+TEST_ADMINS = "admin"
+
+
+def _make_settings(tmp_path) -> Settings:
+    return Settings(
+        database_path=tmp_path / "reservas.db",
+        users=TEST_USERS,
+        admins=TEST_ADMINS,
+        jwt_secret="test-secret-0123456789abcdef0123456789abcdef",
+        _env_file=None,
+    )
+
+
+@pytest.fixture()
+def env(tmp_path):
+    """App con DB limpia + TestClient compartido y ruta de la DB."""
+    app = create_app(_make_settings(tmp_path))
+    with TestClient(app) as test_client:
+        yield {
+            "client": test_client,
+            "app": app,
+            "db": tmp_path / "reservas.db",
+        }
+
+
+def _login(env, username: str, password: str):
+    client = env["client"]
+    client.headers.pop("Authorization", None)
+    response = client.post(
+        "/api/auth/login",
+        data={"username": username, "password": password},
+    )
+    assert response.status_code == 200, response.text
+    client.headers["Authorization"] = f"Bearer {response.json()['access_token']}"
+    return client
+
+
+def _admin(env):
+    return _login(env, "admin", "adminpass")
+
+
+def _valen(env):
+    return _login(env, "valen", "testpass123")
+
+
+def _crear_area(client, nombre="Caja", **extra):
+    response = client.post("/api/tareas/areas", json={"nombre": nombre, **extra})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _crear_tarea(client, area_id, nombre="Fondear caja", **extra):
+    response = client.post(
+        "/api/tareas/tareas", json={"area_id": area_id, "nombre": nombre, **extra}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+# --- 1/2. Auth y permisos ---
+
+
+def test_endpoints_requieren_autenticacion(env):
+    client = env["client"]
+    assert client.get("/api/tareas/areas").status_code == 401
+    assert client.post("/api/tareas/areas", json={"nombre": "X"}).status_code == 401
+    assert client.patch("/api/tareas/areas/1", json={"nombre": "X"}).status_code == 401
+    assert client.delete("/api/tareas/areas/1").status_code == 401
+    assert client.post("/api/tareas/tareas", json={"area_id": 1, "nombre": "X"}).status_code == 401
+    assert client.patch("/api/tareas/tareas/1", json={"nombre": "X"}).status_code == 401
+    assert client.delete("/api/tareas/tareas/1").status_code == 401
+    assert client.put("/api/tareas/checks/1/2026-01-05", json={"hecho": True}).status_code == 401
+    assert client.get("/api/tareas/checks?desde=2026-01-01&hasta=2026-01-07").status_code == 401
+    assert client.get("/api/tareas/personas").status_code == 401
+    assert client.post("/api/tareas/personas", json={"nombre": "X"}).status_code == 401
+    assert client.patch("/api/tareas/personas/1", json={"nombre": "X"}).status_code == 401
+    assert client.delete("/api/tareas/personas/1").status_code == 401
+
+
+def test_no_admin_403_en_escrituras_y_lecturas_permitidas(env):
+    _admin(env)
+    area = _crear_area(env["client"])
+    tarea = _crear_tarea(env["client"], area["id"])
+    persona = env["client"].post("/api/tareas/personas", json={"nombre": "Cuqui"}).json()
+
+    client = _valen(env)
+    # Lectura permitida para usuario autenticado normal.
+    assert client.get("/api/tareas/areas").status_code == 200
+    assert client.get("/api/tareas/checks?desde=2026-01-01&hasta=2026-01-07").status_code == 200
+    assert client.get("/api/tareas/personas").status_code == 200
+
+    rechazos = [
+        client.post("/api/tareas/areas", json={"nombre": "Barra"}),
+        client.patch(f"/api/tareas/areas/{area['id']}", json={"nombre": "Barra"}),
+        client.delete(f"/api/tareas/areas/{area['id']}"),
+        client.post("/api/tareas/tareas", json={"area_id": area["id"], "nombre": "Otra"}),
+        client.patch(f"/api/tareas/tareas/{tarea['id']}", json={"nombre": "Otra"}),
+        client.delete(f"/api/tareas/tareas/{tarea['id']}"),
+        client.post("/api/tareas/personas", json={"nombre": "Otra"}),
+        client.patch(f"/api/tareas/personas/{persona['id']}", json={"nombre": "Otra"}),
+        client.delete(f"/api/tareas/personas/{persona['id']}"),
+    ]
+    for response in rechazos:
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"] == "not admin"
+
+    # Nada de lo rechazado se guardó.
+    areas = client.get("/api/tareas/areas").json()
+    assert [a["nombre"] for a in areas] == ["Caja"]
+    assert [t["nombre"] for t in areas[0]["tareas"]] == ["Fondear caja"]
+    assert [p["nombre"] for p in client.get("/api/tareas/personas").json()] == ["Cuqui"]
+
+
+# --- 3. CRUD y orden ---
+
+
+def test_crud_areas_tareas_orden_y_rename(env):
+    client = _admin(env)
+    caja = _crear_area(client, "Caja", color="#e54666")
+    salon = _crear_area(client, "Salon PB", color="#0eb39e")
+    assert caja["color"] == "#e54666"
+    assert caja["orden"] == 0
+
+    tarea1 = _crear_tarea(client, caja["id"], "Fondear caja", resp="Cuqui")
+    tarea2 = _crear_tarea(client, caja["id"], "Cerrar caja")
+    assert tarea1["resp"] == "Cuqui"
+
+    # Tareas ordenadas por orden y luego id (default 0 => por id).
+    areas = client.get("/api/tareas/areas").json()
+    assert [a["nombre"] for a in areas] == ["Caja", "Salon PB"]
+    assert [t["nombre"] for t in areas[0]["tareas"]] == ["Fondear caja", "Cerrar caja"]
+    assert areas[0]["tareas"][0]["resp"] == "Cuqui"
+
+    # Reordenar tareas y áreas se refleja en GET.
+    assert client.patch(
+        f"/api/tareas/tareas/{tarea2['id']}", json={"orden": 1}
+    ).status_code == 200
+    assert client.patch(
+        f"/api/tareas/tareas/{tarea1['id']}", json={"orden": 5}
+    ).status_code == 200
+    areas = client.get("/api/tareas/areas").json()
+    assert [t["nombre"] for t in areas[0]["tareas"]] == ["Cerrar caja", "Fondear caja"]
+
+    assert client.patch(
+        f"/api/tareas/areas/{salon['id']}", json={"orden": 1}
+    ).status_code == 200
+    assert client.patch(
+        f"/api/tareas/areas/{caja['id']}", json={"orden": 3}
+    ).status_code == 200
+    areas = client.get("/api/tareas/areas").json()
+    assert [a["nombre"] for a in areas] == ["Salon PB", "Caja"]
+
+    # Renombrar área y tarea, y mover tarea de área.
+    renamed = client.patch(
+        f"/api/tareas/areas/{caja['id']}", json={"nombre": "Caja Principal"}
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["nombre"] == "Caja Principal"
+    moved = client.patch(
+        f"/api/tareas/tareas/{tarea1['id']}",
+        json={"nombre": "Fondear", "resp": "Valen", "area_id": salon["id"]},
+    )
+    assert moved.status_code == 200
+    body = moved.json()
+    assert body["area_id"] == salon["id"]
+    assert body["nombre"] == "Fondear"
+    assert body["resp"] == "Valen"
+
+    # Borrar un área vacía funciona.
+    vacia = _crear_area(client, "Vacia")
+    assert client.delete(f"/api/tareas/areas/{vacia['id']}").status_code == 200
+    assert "Vacia" not in [a["nombre"] for a in client.get("/api/tareas/areas").json()]
+
+
+# --- 4. Guards de borrado (409/ok) ---
+
+
+def test_delete_area_con_tareas_409_y_no_borra(env):
+    client = _admin(env)
+    area = _crear_area(client)
+    _crear_tarea(client, area["id"])
+    response = client.delete(f"/api/tareas/areas/{area['id']}")
+    assert response.status_code == 409
+    assert [a["nombre"] for a in client.get("/api/tareas/areas").json()] == ["Caja"]
+    assert len(client.get("/api/tareas/areas").json()[0]["tareas"]) == 1
+
+
+def test_delete_tarea_con_eventos_409_sin_eventos_ok(env):
+    client = _admin(env)
+    area = _crear_area(client)
+    con_evento = _crear_tarea(client, area["id"], "Con check")
+    sin_evento = _crear_tarea(client, area["id"], "Sin check")
+
+    assert client.put(
+        f"/api/tareas/checks/{con_evento['id']}/2026-01-05", json={"hecho": True}
+    ).status_code == 200
+
+    bloqueado = client.delete(f"/api/tareas/tareas/{con_evento['id']}")
+    assert bloqueado.status_code == 409
+    assert [t["id"] for t in client.get("/api/tareas/areas").json()[0]["tareas"]] == [
+        con_evento["id"],
+        sin_evento["id"],
+    ]
+
+    libre = client.delete(f"/api/tareas/tareas/{sin_evento['id']}")
+    assert libre.status_code == 200
+    assert [t["id"] for t in client.get("/api/tareas/areas").json()[0]["tareas"]] == [
+        con_evento["id"]
+    ]
+
+
+# --- 5. Checks upsert + log append-only ---
+
+
+def test_checks_toggle_estado_y_eventos_append_only(env):
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+
+    client = _valen(env)
+    primera = client.put(
+        f"/api/tareas/checks/{tarea['id']}/2026-01-05", json={"hecho": True}
+    )
+    assert primera.status_code == 200, primera.text
+    assert primera.json()["hecho"] is True
+    assert primera.json()["actualizado_por"] == "valen"
+
+    segunda = client.put(
+        f"/api/tareas/checks/{tarea['id']}/2026-01-05", json={"hecho": False}
+    )
+    assert segunda.status_code == 200, segunda.text
+    assert segunda.json()["hecho"] is False
+    assert segunda.json()["actualizado_por"] == "valen"
+
+    checks = client.get(
+        "/api/tareas/checks?desde=2026-01-01&hasta=2026-01-07"
+    )
+    assert checks.status_code == 200, checks.text
+    assert checks.json() == [
+        {
+            "tarea_id": tarea["id"],
+            "fecha": "2026-01-05",
+            "hecho": False,
+            "actualizado_por": "valen",
+        }
+    ]
+
+    con = sqlite3.connect(env["db"])
+    filas = con.execute(
+        "SELECT tarea_id, fecha, usuario, hecho FROM tareas_evento ORDER BY id"
+    ).fetchall()
+    con.close()
+    assert filas == [
+        (tarea["id"], "2026-01-05", "valen", 1),
+        (tarea["id"], "2026-01-05", "valen", 0),
+    ]
+
+    # Un segundo usuario sobrescribe el estado y agrega su propio evento.
+    client = _admin(env)
+    tercera = client.put(
+        f"/api/tareas/checks/{tarea['id']}/2026-01-05", json={"hecho": True}
+    )
+    assert tercera.status_code == 200
+    assert tercera.json()["actualizado_por"] == "admin"
+    checks = client.get("/api/tareas/checks?desde=2026-01-05&hasta=2026-01-05").json()
+    assert len(checks) == 1
+    assert checks[0]["hecho"] is True
+    assert checks[0]["actualizado_por"] == "admin"
+
+    con = sqlite3.connect(env["db"])
+    filas = con.execute(
+        "SELECT tarea_id, fecha, usuario, hecho FROM tareas_evento ORDER BY id"
+    ).fetchall()
+    con.close()
+    assert filas == [
+        (tarea["id"], "2026-01-05", "valen", 1),
+        (tarea["id"], "2026-01-05", "valen", 0),
+        (tarea["id"], "2026-01-05", "admin", 1),
+    ]
+
+
+# --- 6. Integridad y validaciones ---
+
+
+def test_duplicados_409_area_y_persona(env):
+    client = _admin(env)
+    _crear_area(client, "Caja")
+    dup_area = client.post("/api/tareas/areas", json={"nombre": "Caja"})
+    assert dup_area.status_code == 409
+    assert [a["nombre"] for a in client.get("/api/tareas/areas").json()] == ["Caja"]
+
+    assert client.post("/api/tareas/personas", json={"nombre": "Cuqui"}).status_code == 201
+    dup_persona = client.post("/api/tareas/personas", json={"nombre": "Cuqui"})
+    assert dup_persona.status_code == 409
+    assert [p["nombre"] for p in client.get("/api/tareas/personas").json()] == ["Cuqui"]
+
+    # Renombrar a un nombre existente también da 409 y no cambia nada.
+    otra = client.post("/api/tareas/personas", json={"nombre": "Valen"}).json()
+    dup_rename = client.patch(
+        f"/api/tareas/personas/{otra['id']}", json={"nombre": "Cuqui"}
+    )
+    assert dup_rename.status_code == 409
+    assert [p["nombre"] for p in client.get("/api/tareas/personas").json()] == [
+        "Cuqui",
+        "Valen",
+    ]
+
+
+def test_tarea_area_desconocida_404(env):
+    client = _admin(env)
+    response = client.post(
+        "/api/tareas/tareas", json={"area_id": 999, "nombre": "Huérfana"}
+    )
+    assert response.status_code == 404
+    assert client.get("/api/tareas/areas").json() == []
+
+
+def test_fecha_invalida_422_y_no_guarda(env):
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+
+    for mala in ("2026-1-5", "05-01-2026", "2026-13-01", "ayer"):
+        response = client.put(
+            f"/api/tareas/checks/{tarea['id']}/{mala}", json={"hecho": True}
+        )
+        assert response.status_code == 422, (mala, response.text)
+
+    rango = client.get("/api/tareas/checks?desde=2026-01-01&hasta=mal")
+    assert rango.status_code == 422
+
+    con = sqlite3.connect(env["db"])
+    eventos = con.execute("SELECT COUNT(*) FROM tareas_evento").fetchone()[0]
+    checks = con.execute("SELECT COUNT(*) FROM tareas_check").fetchone()[0]
+    con.close()
+    assert eventos == 0
+    assert checks == 0
+
+
+def test_check_tarea_inexistente_404(env):
+    client = _admin(env)
+    response = client.put("/api/tareas/checks/999/2026-01-05", json={"hecho": True})
+    assert response.status_code == 404
+
+
+# --- 7. Creacion de tablas por el arranque normal ---
+
+
+def test_arranque_crea_tablas_tareas_sin_migracion_manual(env):
+    client = _admin(env)
+    # La app ya arrancó por el fixture; operar la API demuestra que las
+    # tablas existen, y acá verificamos los nombres en sqlite_master.
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+    assert client.put(
+        f"/api/tareas/checks/{tarea['id']}/2026-01-05", json={"hecho": True}
+    ).status_code == 200
+    assert client.post("/api/tareas/personas", json={"nombre": "Cuqui"}).status_code == 201
+
+    con = sqlite3.connect(env["db"])
+    tablas = {
+        row[0]
+        for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    }
+    con.close()
+    assert {
+        "tareas_area",
+        "tareas_tarea",
+        "tareas_check",
+        "tareas_evento",
+        "tareas_persona",
+    } <= tablas

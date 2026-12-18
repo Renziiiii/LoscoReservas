@@ -74,6 +74,20 @@ def get_current_user(
     return username
 
 
+def require_admin(
+    request: Request, username: str = Depends(get_current_user)
+) -> str:
+    """Dependency: authenticated admin username, or 403 'not admin'.
+
+    Admins come from Settings.admin_set (LOSCO_ADMINS, comma-separated)."""
+    if username not in request.app.state.settings.admin_set:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="not admin",
+        )
+    return username
+
+
 @router.post("/login", response_model=TokenBody)
 def login(request: Request, form: Annotated[OAuth2PasswordRequestForm, Depends()]):
     """OAuth2 password flow login. Returns a bearer access token."""
