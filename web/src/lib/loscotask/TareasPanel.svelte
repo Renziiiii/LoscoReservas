@@ -420,8 +420,23 @@
       lunes,
       domingo,
       numero: numeroSemanaISO(fecha),
-      rango: `${pad(d1)}/${pad(m1)} – ${pad(d2)}/${pad(m2)}/${a2} · ${meses}`,
+      // L11: sin año — «07/12 – 13/12 · Diciembre» (con ambos meses si
+      // la semana cruza de mes).
+      rango: `${pad(d1)}/${pad(m1)} – ${pad(d2)}/${pad(m2)} · ${meses}`,
     };
+  });
+
+  /** En Por día el encabezado es el nombre del día y el subtítulo la
+   * fecha larga, como el panel de Reservas («Viernes» / «18 de
+   * diciembre de 2026»). */
+  const DIAS_LARGOS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+  let tituloPeriodo = $derived(
+    modo === "dia" ? DIAS_LARGOS[indiceDia(fecha)] : `Semana ${semana.numero}`,
+  );
+  let subtituloPeriodo = $derived.by(() => {
+    if (modo !== "dia") return semana.rango;
+    const d = new Date(`${fecha}T12:00:00`);
+    return d.toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" });
   });
 
   /** 5 días laborables (Mié–Dom) de la semana ISO del período. */
@@ -695,8 +710,8 @@
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <h2 class="text-xs text-muted">Período</h2>
-              <h3 class="mt-0.5 text-lg font-medium text-fg">Semana {semana.numero}</h3>
-              <p data-testid="rango-semana" class="mt-0.5 text-xs text-muted">{semana.rango}</p>
+              <h3 class="mt-0.5 text-lg font-medium text-fg">{tituloPeriodo}</h3>
+              <p data-testid="rango-semana" class="mt-0.5 text-xs text-muted">{subtituloPeriodo}</p>
             </div>
             <!-- S21.1: flechas ‹ › con el botón bordeado de ResumenDiario
             (mismo estilo en Por día y Por semana). -->

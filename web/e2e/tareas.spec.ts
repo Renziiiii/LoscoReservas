@@ -449,7 +449,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     // En semana, › avanza la semana completa (+7 días en cada columna).
     await page.getByRole("button", { name: "Semana siguiente" }).click();
     await expect(page.getByTestId("rango-semana")).toHaveText(
-      "21/12 – 27/12/2026 · Diciembre",
+      "21/12 – 27/12 · Diciembre",
     );
     await expect(page.getByRole("heading", { name: "Semana 52" })).toBeVisible();
     const despues = await labels.evaluateAll((els) =>
@@ -464,7 +464,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     ]);
     await page.getByRole("button", { name: "Semana anterior" }).click();
     await expect(page.getByTestId("rango-semana")).toHaveText(
-      "14/12 – 20/12/2026 · Diciembre",
+      "14/12 – 20/12 · Diciembre",
     );
     await expect(
       tarea(page, "spb-4").locator(`[data-date="${HOY}"]`),
@@ -915,7 +915,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(page.getByText("Período", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Semana 51" })).toBeVisible();
     await expect(page.getByTestId("rango-semana")).toHaveText(
-      "14/12 – 20/12/2026 · Diciembre",
+      "14/12 – 20/12 · Diciembre",
     );
 
     // Por semana activo por defecto; Por mes deshabilitado con su aviso.
@@ -990,12 +990,12 @@ test.describe("LoscoTask — panel de Tareas", () => {
     // ‹ › en Por semana mueve el rango una semana completa.
     await page.getByRole("button", { name: "Semana siguiente" }).click();
     await expect(page.getByTestId("rango-semana")).toHaveText(
-      "21/12 – 27/12/2026 · Diciembre",
+      "21/12 – 27/12 · Diciembre",
     );
     await expect(page.getByRole("heading", { name: "Semana 52" })).toBeVisible();
     await page.getByRole("button", { name: "Semana anterior" }).click();
     await expect(page.getByTestId("rango-semana")).toHaveText(
-      "14/12 – 20/12/2026 · Diciembre",
+      "14/12 – 20/12 · Diciembre",
     );
 
     // Clic en un chip de día cambia a Por día: 1 columna y 12/42.
