@@ -52,9 +52,38 @@ def test_health_stays_public(anon_client):
 def test_me_returns_current_user(client):
     response = client.get("/api/auth/me")
     assert response.status_code == 200
-    assert response.json()["username"] == "valen"
+    body = response.json()
+    assert body["username"] == "valen"
+    assert body["is_admin"] is False
 
 
 def test_me_rejects_garbage_token(anon_client):
     anon_client.headers["Authorization"] = "Bearer no-es-un-jwt"
     assert anon_client.get("/api/auth/me").status_code == 401
+
+
+def test_me_returns_is_admin_true_for_admin(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.config import Settings
+    from app.main import create_app
+
+    app = create_app(
+        Settings(
+            database_path=tmp_path / "reservas.db",
+            users="valen:testpass123",
+            admins="valen",
+            jwt_secret="test-secret-0123456789abcdef0123456789abcdef",
+            _env_file=None,
+        )
+    )
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/auth/login",
+            data={"username": "valen", "password": "testpass123"},
+        )
+        assert login.status_code == 200
+        client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
+        response = client.get("/api/auth/me")
+        assert response.status_code == 200
+        assert response.json() == {"username": "valen", "is_admin": True}

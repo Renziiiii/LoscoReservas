@@ -25,7 +25,7 @@ async function mockDashboardApi(page: Page, username: string | null = null) {
   await page.route("**/api/sectores*", (route) => route.fulfill({ json: [] }));
   if (username !== null) {
     await page.route("**/api/auth/me*", (route) =>
-      route.fulfill({ json: { username } }),
+      route.fulfill({ json: { username, is_admin: false } }),
     );
   }
 }

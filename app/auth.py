@@ -26,6 +26,7 @@ class TokenBody(BaseModel):
 
 class UserBody(BaseModel):
     username: str
+    is_admin: bool = False
 
 
 def authenticate(settings, username: str, password: str) -> bool:
@@ -98,6 +99,9 @@ def login(request: Request, form: Annotated[OAuth2PasswordRequestForm, Depends()
 
 
 @router.get("/me", response_model=UserBody)
-def me(username: str = Depends(get_current_user)):
-    """Whoami: verifies a token is still valid."""
-    return UserBody(username=username)
+def me(request: Request, username: str = Depends(get_current_user)):
+    """Whoami: verifies a token is still valid and reports admin privilege."""
+    return UserBody(
+        username=username,
+        is_admin=username in request.app.state.settings.admin_set,
+    )

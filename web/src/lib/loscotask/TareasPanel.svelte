@@ -1,21 +1,25 @@
 <script lang="ts">
   /**
-   * Panel de Tareas (loscotask T3): cuadrante de control (Período +
+   * Panel de Tareas (loscotask T3/T5): cuadrante de control (Período +
    * Tareas por área con chips y barra segmentada), fila de acciones y la
    * planilla de AreaBox/TaskRow.
    *
-   * S8: los chips filtran por área en multiselección independiente;
-   * "Todas" limpia la selección. S9: selección, áreas colapsadas, checks
-   * y observaciones se guardan por usuario en localStorage.
+   * T5: si la API responde, áreas/checks vienen del servidor (S14) y el
+   * orden de áreas es preferencia por usuario (S13). Si la API no está
+   * (401/404/red), cae al demo local como en T3. S8/S9: selección,
+   * colapsos y observaciones siguen por usuario en localStorage.
    */
-  import { untrack } from "svelte";
-  import { AREAS_DEMO, TOTAL_TAREAS_DEMO, type AreaDemo, type TareaDemo } from "./demo";
+  import { onMount, untrack } from "svelte";
+  import { AREAS_DEMO, type AreaDemo, type TareaDemo } from "./demo";
+  import { type ApiArea, type ApiCheck } from "./api";
   import AreaBox from "./AreaBox.svelte";
+  import EditarListado from "./EditarListado.svelte";
 
   interface Props {
     usuario: string | null;
+    isAdmin?: boolean;
   }
-  let { usuario }: Props = $props();
+  let { usuario, isAdmin = false }: Props = $props();
 
   function pad(n: number): string {
     return String(n).padStart(2, "0");
@@ -37,18 +41,27 @@
   }
 
   const ETIQUETAS_DIA = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+  const COLOR_NEUTRO = "#94a3b8";
 
   let fecha = $state(hoyISO());
   /** null = "Todas" (sin filtro); array = sólo esas áreas visibles. */
   let seleccion = $state<string[] | null>(null);
   let colapsadas = $state<string[]>([]);
-  /** Entradas explícitas del usuario: "tareaId|YYYY-MM-DD" → boolean. */
-  let checks = $state<Record<string, boolean>>({});
-  /** Observaciones por tareaId (combinadas con la semilla del demo). */
+  /** Orden preferido por el usuario (ids en string); preferencia, no rol. */
+  let ordenAreas = $state<string[]>([]);
+  /** Observaciones por tareaId (overrides por usuario). */
   let obs = $state<Record<string, string>>({});
   let soloPendientes = $state(false);
+  let editando = $state(false);
 
-  function obsBase(): Record<string, string> {
+  // --- fuente de datos: API o demo fallback ---
+  let modoApi = $state(false);
+  let apiAreas = $state<ApiArea[]>([]);
+  let checksApi = $state<Record<string, boolean>>({});
+  let checksDemo = $state<Record<string, boolean>>({});
+  let checksSeq = 0;
+
+  function obsDemoBase(): Record<string, string> {
     const mapa: Record<string, string> = {};
     for (const a of AREAS_DEMO) for (const t of a.tareas) mapa[t.id] = t.obs;
     return mapa;
@@ -82,6 +95,9 @@
   function claveColapsadas(s = sufijo()): string {
     return `losco.tareas.colapsadas.${s}`;
   }
+  function claveOrden(s = sufijo()): string {
+    return `losco.tareas.orden.${s}`;
+  }
   function claveChecks(s = sufijo()): string {
     return `losco.tareas.checks.${s}`;
   }
@@ -89,29 +105,31 @@
     return `losco.tareas.obs.${s}`;
   }
 
-  const IDS_AREAS = new Set(AREAS_DEMO.map((a) => a.id));
-
   function cargar(suf: string): void {
     const sel = leer(claveSeleccion(suf));
-    const selValida = Array.isArray(sel)
-      ? sel.filter((x): x is string => typeof x === "string" && IDS_AREAS.has(x))
-      : [];
-    seleccion = selValida.length > 0 ? selValida : null;
+    seleccion = Array.isArray(sel)
+      ? sel.filter((x): x is string => typeof x === "string")
+      : null;
 
     const col = leer(claveColapsadas(suf));
     colapsadas = Array.isArray(col)
-      ? col.filter((x): x is string => typeof x === "string" && IDS_AREAS.has(x))
+      ? col.filter((x): x is string => typeof x === "string")
+      : [];
+
+    const ord = leer(claveOrden(suf));
+    ordenAreas = Array.isArray(ord)
+      ? ord.filter((x): x is string => typeof x === "string")
       : [];
 
     const ch = leer(claveChecks(suf));
-    checks =
+    checksDemo =
       ch && typeof ch === "object" && !Array.isArray(ch)
         ? { ...(ch as Record<string, boolean>) }
         : {};
 
     const ob = leer(claveObs(suf));
     obs = {
-      ...obsBase(),
+      ...obsDemoBase(),
       ...(ob && typeof ob === "object" && !Array.isArray(ob)
         ? (ob as Record<string, string>)
         : {}),
@@ -124,23 +142,179 @@
     untrack(() => cargar(suf));
   });
 
-  // --- semilla del demo + checks explícitos ---
+  // --- datos de la API ---
+
+  function mapearAreaApi(a: ApiArea): AreaDemo {
+    return {
+      id: String(a.id),
+      nombre: a.nombre,
+      color: a.color || COLOR_NEUTRO,
+      tareas: (a.tareas ?? []).map((t) => ({
+        id: String(t.id),
+        nombre: t.nombre,
+        resp: t.resp,
+        obs: "",
+        diasHechos: 0,
+      })),
+    };
+  }
+
+  async function cargarChecks(fechaRef: string): Promise<void> {
+    const seq = ++checksSeq;
+    const desde = isoMasDias(fechaRef, -2);
+    const hasta = isoMasDias(fechaRef, 2);
+    try {
+      const res = await fetch(
+        `/api/tareas/checks?desde=${desde}&hasta=${hasta}`,
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as unknown;
+      if (!Array.isArray(data) || seq !== checksSeq || !modoApi) return;
+      const mapa: Record<string, boolean> = {};
+      for (const item of data as ApiCheck[]) {
+        if (
+          item &&
+          typeof item.tarea_id === "number" &&
+          typeof item.fecha === "string"
+        ) {
+          mapa[`${item.tarea_id}|${item.fecha}`] = Boolean(item.hecho);
+        }
+      }
+      checksApi = mapa;
+    } catch {
+      // sin conexión: se conserva el último mapa conocido
+    }
+  }
+
+  async function cargarAreasApi(): Promise<void> {
+    try {
+      const res = await fetch("/api/tareas/areas");
+      if (!res.ok) return;
+      const data = (await res.json()) as unknown;
+      if (!Array.isArray(data)) return;
+      apiAreas = data as ApiArea[];
+      modoApi = true;
+      await cargarChecks(fecha);
+    } catch {
+      modoApi = false;
+      apiAreas = [];
+    }
+  }
+
+  async function recargarAreas(): Promise<void> {
+    try {
+      const res = await fetch("/api/tareas/areas");
+      if (!res.ok) return;
+      const data = (await res.json()) as unknown;
+      if (!Array.isArray(data)) return;
+      apiAreas = data as ApiArea[];
+      modoApi = true;
+      await cargarChecks(fecha);
+    } catch {
+      // se conserva lo último cargado
+    }
+  }
+
+  onMount(() => {
+    void cargarAreasApi();
+  });
+
+  // Al mover el período (o pasar a modo API) se refrescan los checks.
+  $effect(() => {
+    const f = fecha;
+    if (!modoApi) return;
+    untrack(() => {
+      void cargarChecks(f);
+    });
+  });
+
+  // --- orden por usuario (S13) ---
+
+  function aplicarOrden(base: AreaDemo[], ids: string[]): AreaDemo[] {
+    const porId = new Map(base.map((a) => [a.id, a]));
+    const vistas = new Set<string>();
+    const resultado: AreaDemo[] = [];
+    for (const id of ids) {
+      const area = porId.get(id);
+      if (area && !vistas.has(id)) {
+        resultado.push(area);
+        vistas.add(id);
+      }
+    }
+    for (const area of base) {
+      if (!vistas.has(area.id)) resultado.push(area);
+    }
+    return resultado;
+  }
+
+  let areasBase: AreaDemo[] = $derived.by(() =>
+    modoApi ? apiAreas.map(mapearAreaApi) : AREAS_DEMO,
+  );
+  let areasOrdenadas = $derived(aplicarOrden(areasBase, ordenAreas));
+
+  function moverArea(id: string, delta: number): void {
+    const ids = areasOrdenadas.map((a) => a.id);
+    const idx = ids.indexOf(id);
+    if (idx < 0) return;
+    const destino = idx + delta;
+    if (destino < 0 || destino >= ids.length) return;
+    const copia = [...ids];
+    [copia[idx], copia[destino]] = [copia[destino], copia[idx]];
+    ordenAreas = copia;
+    guardar(claveOrden(), copia);
+  }
+
+  function indiceOrden(id: string): number {
+    return areasOrdenadas.findIndex((a) => a.id === id);
+  }
+
+  // --- checks ---
 
   function estaHecha(tarea: TareaDemo, dia: string): boolean {
     const clave = `${tarea.id}|${dia}`;
-    if (Object.prototype.hasOwnProperty.call(checks, clave)) return checks[clave];
+    if (modoApi) return Boolean(checksApi[clave]);
+    if (Object.prototype.hasOwnProperty.call(checksDemo, clave)) {
+      return checksDemo[clave];
+    }
     if (tarea.diasHechos <= 0) return false;
-    // Semilla: los últimos `diasHechos` días hasta el día del período.
+    // Semilla del demo: los últimos `diasHechos` días hasta el período.
     const desde = isoMasDias(fecha, -(tarea.diasHechos - 1));
     return dia >= desde && dia <= fecha;
   }
 
-  function alternarCheck(tareaId: string, dia: string): void {
+  async function alternarCheck(tareaId: string, dia: string): Promise<void> {
     const clave = `${tareaId}|${dia}`;
-    const tarea = AREAS_DEMO.flatMap((a) => a.tareas).find((t) => t.id === tareaId);
-    const actual = tarea ? estaHecha(tarea, dia) : Boolean(checks[clave]);
-    checks = { ...checks, [clave]: !actual };
-    guardar(claveChecks(), checks);
+    const tarea = areasBase
+      .flatMap((a) => a.tareas)
+      .find((t) => t.id === tareaId);
+    const actual = tarea
+      ? estaHecha(tarea, dia)
+      : modoApi
+        ? Boolean(checksApi[clave])
+        : Boolean(checksDemo[clave]);
+
+    if (modoApi) {
+      const nuevo = !actual;
+      checksApi = { ...checksApi, [clave]: nuevo };
+      try {
+        const res = await fetch(`/api/tareas/checks/${tareaId}/${dia}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hecho: nuevo }),
+        });
+        if (!res.ok) {
+          await cargarChecks(fecha);
+          return;
+        }
+        await cargarChecks(fecha);
+      } catch {
+        await cargarChecks(fecha);
+      }
+      return;
+    }
+
+    checksDemo = { ...checksDemo, [clave]: !actual };
+    guardar(claveChecks(), checksDemo);
   }
 
   function cambiarObs(tareaId: string, valor: string): void {
@@ -168,12 +342,15 @@
   // --- contadores por área (checks del día del período) ---
 
   let resumen = $derived.by(() =>
-    AREAS_DEMO.map((a) => ({
+    areasOrdenadas.map((a) => ({
       ...a,
       hechas: a.tareas.filter((t) => estaHecha(t, fecha)).length,
     })),
   );
   let totalHechas = $derived(resumen.reduce((n, a) => n + a.hechas, 0));
+  let totalTareas = $derived(
+    areasOrdenadas.reduce((n, a) => n + a.tareas.length, 0),
+  );
 
   // --- filtro de áreas (S8) ---
 
@@ -200,8 +377,8 @@
 
   let areasVisibles = $derived(
     seleccion === null
-      ? AREAS_DEMO
-      : AREAS_DEMO.filter((a) => seleccion!.includes(a.id)),
+      ? areasOrdenadas
+      : areasOrdenadas.filter((a) => seleccion!.includes(a.id)),
   );
 
   function tareasVisibles(area: AreaDemo): TareaDemo[] {
@@ -270,7 +447,7 @@
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h2 class="text-base font-medium text-fg">Tareas por área</h2>
             <span data-testid="global-tareas" class="text-xs text-muted">
-              <span class="text-lg font-medium text-fg">{totalHechas}/{TOTAL_TAREAS_DEMO}</span> tareas
+              <span class="text-lg font-medium text-fg">{totalHechas}/{totalTareas}</span> tareas
             </span>
           </div>
 
@@ -331,9 +508,14 @@
         </label>
         <button
           type="button"
-          disabled
-          title="La edición del listado llega con el backend (T4+)"
-          class="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-faint outline outline-1 -outline-offset-1 outline-line-weak disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={!isAdmin}
+          title={isAdmin ? "Editar áreas y tareas" : "Solo administradores"}
+          onclick={() => {
+            if (isAdmin) editando = true;
+          }}
+          class="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium outline outline-1 -outline-offset-1 active:scale-[0.97] {isAdmin
+            ? 'cursor-pointer text-brand-text outline-line-weak hover:bg-surface-hover'
+            : 'cursor-not-allowed text-faint opacity-60 outline-line-weak'}"
         >✎ Editar listado</button>
       </div>
     </section>
@@ -347,13 +529,28 @@
           periodo={fecha}
           colapsada={estaColapsada(area.id)}
           tareas={tareasVisibles(area)}
+          puedeSubir={indiceOrden(area.id) > 0}
+          puedeBajar={indiceOrden(area.id) < areasOrdenadas.length - 1}
           {estaHecha}
-          getObs={(t) => obs[t.id] ?? ""}
+          getObs={(t) => obs[t.id] ?? (modoApi ? "" : t.obs)}
           onToggleColapsada={() => alternarColapsada(area.id)}
-          onToggleCheck={alternarCheck}
+          onSubir={() => moverArea(area.id, -1)}
+          onBajar={() => moverArea(area.id, 1)}
+          onToggleCheck={(id, dia) => {
+            void alternarCheck(id, dia);
+          }}
           onObs={cambiarObs}
         />
       {/each}
     </div>
   </div>
+
+  {#if editando && isAdmin}
+    <EditarListado
+      open={editando}
+      areas={apiAreas}
+      onClose={() => (editando = false)}
+      onReload={recargarAreas}
+    />
+  {/if}
 </div>

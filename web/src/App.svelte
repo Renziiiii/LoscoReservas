@@ -129,10 +129,16 @@
 
   /** Username del JWT (cookie `losco_session`); null = sin sesión. */
   let usuario = $state<string | null>(null);
+  /** T5 (S13): /api/auth/me también informa si el usuario es admin. */
+  let esAdmin = $state(false);
   onMount(async () => {
     try {
       const r = await fetch("/api/auth/me");
-      if (r.ok) usuario = ((await r.json()) as { username?: string }).username ?? null;
+      if (r.ok) {
+        const me = (await r.json()) as { username?: string; is_admin?: boolean };
+        usuario = me.username ?? null;
+        esAdmin = me.is_admin === true;
+      }
     } catch {
       // sin backend: la sección muestra el fallback
     }
@@ -625,7 +631,7 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
   <!-- loscotask T3 (S4-S9): panel de Tareas con planilla por área,
   filtros y persistencia por usuario. -->
   <main class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-    <TareasPanel usuario={usuario} />
+    <TareasPanel usuario={usuario} isAdmin={esAdmin} />
   </main>
 {/if}
 </div>

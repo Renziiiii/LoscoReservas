@@ -26,7 +26,7 @@ from app.config import Settings
 from app.db import get_session
 from app.etiquetas import migrar_etiqueta, sincronizar_estado_reserva
 from app.estados import color_desde_paleta, estado_valido, mapa_etiquetas, normalizar_color
-from app.models import EstadoReserva, Reserva, Sector, Ubicacion
+from app.models import EstadoReserva, Reserva, Sector, TareaPersona, Ubicacion
 from app.sectores import (
     crear_sector,
     crear_ubicacion,
@@ -712,6 +712,30 @@ def _slug_de(nombre: str) -> str:
     import re as _re
 
     return _re.sub(r"\s+", "-", (nombre or "").strip().lower()) or "estado"
+
+
+# --- T5 (S12): sección Personas (encargados configurables) ---
+
+
+@router.get("/ajustes/personas")
+def ajustes_personas_page(
+    request: Request,
+    username: str = Depends(_page_user),
+    session: Session = Depends(get_session),
+):
+    """Página server-rendered de personas; las acciones de la página usan
+    los endpoints existentes /api/tareas/personas con la cookie de sesión."""
+    personas = list(
+        session.scalars(select(TareaPersona).order_by(TareaPersona.id))
+    )
+    return templates.TemplateResponse(
+        request,
+        "ajustes_personas.html",
+        {
+            "personas": personas,
+            "es_admin": username in request.app.state.settings.admin_set,
+        },
+    )
 
 
 # --- sección Sectores / ubicaciones (T2, sector-ubicacion S2) ---

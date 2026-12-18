@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Losco — Personas{% endblock %}
+{% block topbar_actions %}{% endblock %}
+{% block content %}
+<div class="flex flex-col items-start gap-3 md:flex-row md:gap-6">
+  <aside class="w-full border-b border-line pb-2 md:w-56 md:shrink-0 md:border-b-0 md:border-r md:pr-4">
+    <p class="pb-2 text-xs font-medium uppercase tracking-wider text-faint">Ajustes</p>
+    <nav aria-label="Secciones de ajustes" class="md:block">
+      <a class="mb-0.5 block rounded-lg px-2.5 py-2 text-sm font-medium text-muted no-underline hover:bg-surface-hover hover:text-fg" href="/ajustes">Mensajes automatizados</a>
+      <a class="mb-0.5 block rounded-lg px-2.5 py-2 text-sm font-medium text-muted no-underline hover:bg-surface-hover hover:text-fg" href="/ajustes/tags">Tags</a>
+      <a class="mb-0.5 block rounded-lg px-2.5 py-2 text-sm font-medium text-muted no-underline hover:bg-surface-hover hover:text-fg" href="/ajustes/sectores">Sectores y ubicaciones</a>
+      <a class="mb-0.5 block rounded-lg bg-brand-soft px-2.5 py-2 text-sm font-medium text-brand-text no-underline hover:bg-surface-hover hover:text-fg" href="/ajustes/personas" aria-current="page">Personas</a>
+    </nav>
+  </aside>
+  <div class="min-w-0 flex-1 md:max-w-[760px]">
+    <h1 class="mb-2 text-xl font-semibold">Personas</h1>
+    <p class="mb-4 text-sm text-muted">Encargados disponibles para asignar como responsables de las tareas de LoscoTask.</p>
+
+    <div id="personas-error" role="alert" hidden
+      class="mb-3.5 rounded-lg bg-danger-surface px-3.5 py-2.5 text-sm text-danger-text"></div>
+
+    {% if not es_admin %}
+    <div class="mb-3.5 rounded-lg border border-line-weak bg-surface-hover px-3.5 py-2.5 text-sm text-muted">
+      Solo administradores pueden agregar, renombrar o eliminar personas.
+    </div>
+    {% endif %}
+
+    <section class="rounded-xl border border-line bg-surface p-5">
+      <h2 class="mb-3 text-base font-medium text-fg">Listado</h2>
+      {% if personas %}
+      <div class="divide-y divide-line-weak">
+        {% for persona in personas %}
+        <div class="flex flex-wrap items-center gap-2 py-3" data-persona-id="{{ persona.id }}">
+          {% if es_admin %}
+          <input type="text" aria-label="Nombre de {{ persona.nombre }}" value="{{ persona.nombre }}"
+            maxlength="120" data-persona-input
+            class="h-10 min-w-0 flex-1 rounded-lg bg-surface px-3 text-sm text-fg outline outline-1 -outline-offset-1 outline-line-weak hover:outline-line-strong focus:outline-brand">
+          <button type="button"
+            class="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-sm font-medium text-on-brand hover:brightness-110 active:scale-[0.97]"
+            onclick="renombrarPersona({{ persona.id }})">Guardar</button>
+          <button type="button"
+            aria-label="Eliminar persona {{ persona.nombre }}"
+            class="inline-flex h-8 items-center rounded-lg bg-danger px-3 text-sm font-medium text-white hover:brightness-110 active:scale-[0.97]"
+            onclick="eliminarPersona({{ persona.id }})">Eliminar</button>
+          {% else %}
+          <span class="py-1 text-sm text-fg">{{ persona.nombre }}</span>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="py-3 text-sm text-muted">Todavía no hay personas configuradas.</p>
+      {% endif %}
+
+      {% if es_admin %}
+      <form class="mt-4 flex flex-wrap items-end gap-2 border-t border-line-weak pt-4" onsubmit="crearPersona(event)">
+        <label class="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium text-fg">Nueva persona
+          <input type="text" id="nueva-persona" maxlength="120" required placeholder="Ej: Nombre"
+            class="h-10 min-w-0 rounded-lg bg-surface px-3 text-sm text-fg outline outline-1 -outline-offset-1 outline-line-weak hover:outline-line-strong focus:outline-brand">
+        </label>
+        <button type="submit"
+          class="inline-flex h-10 items-center rounded-lg bg-brand px-4 text-sm font-medium text-on-brand hover:brightness-110 active:scale-[0.97]">Agregar persona</button>
+      </form>
+      {% endif %}
+    </section>
+
+    <script>
+      function mostrarErrorPersona(mensaje) {
+        var banner = document.getElementById('personas-error');
+        banner.textContent = mensaje || '';
+        banner.hidden = !mensaje;
+      }
+      async function apiPersona(url, method, body) {
+        try {
+          var res = await fetch(url, {
+            method: method,
+            headers: body ? { 'Content-Type': 'application/json' } : {},
+            body: body ? JSON.stringify(body) : undefined,
+          });
+          if (res.ok) return true;
+          var data = await res.json().catch(function () { return null; });
+          var detalle = data && typeof data.detail === 'string'
+            ? data.detail
+            : 'No se pudo completar la operación (' + res.status + ').';
+          mostrarErrorPersona(detalle);
+          return false;
+        } catch (e) {
+          mostrarErrorPersona('Sin conexión con la API.');
+          return false;
+        }
+      }
+      async function crearPersona(event) {
+        event.preventDefault();
+        mostrarErrorPersona('');
+        var input = document.getElementById('nueva-persona');
+        var nombre = (input.value || '').trim();
+        if (!nombre) return;
+        if (await apiPersona('/api/tareas/personas', 'POST', { nombre: nombre })) {
+          location.reload();
+        }
+      }
+      async function renombrarPersona(id) {
+        mostrarErrorPersona('');
+        var fila = document.querySelector('[data-persona-id="' + id + '"]');
+        var input = fila && fila.querySelector('[data-persona-input]');
+        var nombre = input ? (input.value || '').trim() : '';
+        if (!nombre) return;
+        if (await apiPersona('/api/tareas/personas/' + id, 'PATCH', { nombre: nombre })) {
+          location.reload();
+        }
+      }
+      async function eliminarPersona(id) {
+        mostrarErrorPersona('');
+        if (!confirm('¿Eliminar esta persona?')) return;
+        if (await apiPersona('/api/tareas/personas/' + id, 'DELETE')) {
+          location.reload();
+        }
+      }
+    </script>
+  </div>
+</div>
+{% endblock %}

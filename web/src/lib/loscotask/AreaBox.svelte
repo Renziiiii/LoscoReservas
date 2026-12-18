@@ -13,9 +13,13 @@
     periodo: string;
     colapsada: boolean;
     tareas: TareaDemo[];
+    puedeSubir: boolean;
+    puedeBajar: boolean;
     estaHecha: (tarea: TareaDemo, dia: string) => boolean;
     getObs: (tarea: TareaDemo) => string;
     onToggleColapsada: () => void;
+    onSubir: () => void;
+    onBajar: () => void;
     onToggleCheck: (tareaId: string, dia: string) => void;
     onObs: (tareaId: string, valor: string) => void;
   }
@@ -25,9 +29,13 @@
     periodo,
     colapsada,
     tareas,
+    puedeSubir,
+    puedeBajar,
     estaHecha,
     getObs,
     onToggleColapsada,
+    onSubir,
+    onBajar,
     onToggleCheck,
     onObs,
   }: Props = $props();
@@ -41,30 +49,53 @@
   data-area-box
   class="overflow-hidden rounded-xl border border-line-weak bg-surface"
 >
-  <button
-    type="button"
-    aria-expanded={!colapsada}
-    class="flex w-full items-center gap-2 px-4 py-3 text-left transition hover:bg-surface-hover focus-visible:outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand active:scale-[0.97]"
-    onclick={onToggleColapsada}
-  >
-    <span
-      class="h-1.5 w-1.5 shrink-0 rounded-full"
-      style={`background: ${area.color}`}
-      aria-hidden="true"
-    ></span>
-    <span class="text-sm font-medium text-fg">{area.nombre}</span>
-    <span class="text-xs text-muted">{tareas.length} ítems</span>
-    <svg
-      class="ml-auto h-4 w-4 text-muted transition-transform {colapsada ? '' : 'rotate-90'}"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    ><path d="M9 7l5 5-5 5" /></svg>
-  </button>
+  <div class="flex items-center gap-1 px-4 py-2">
+    <button
+      type="button"
+      data-testid="area-toggle"
+      aria-expanded={!colapsada}
+      class="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-surface-hover focus-visible:outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand active:scale-[0.97]"
+      onclick={onToggleColapsada}
+    >
+      <span
+        class="h-1.5 w-1.5 shrink-0 rounded-full"
+        style={`background: ${area.color}`}
+        aria-hidden="true"
+      ></span>
+      <span class="truncate text-sm font-medium text-fg">{area.nombre}</span>
+      <span class="shrink-0 text-xs text-muted">{tareas.length} ítems</span>
+      <svg
+        class="ml-auto h-4 w-4 shrink-0 text-muted transition-transform {colapsada ? '' : 'rotate-90'}"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      ><path d="M9 7l5 5-5 5" /></svg>
+    </button>
+    <button
+      type="button"
+      aria-label={`Subir ${area.nombre}`}
+      title={`Subir ${area.nombre}`}
+      disabled={!puedeSubir}
+      onclick={onSubir}
+      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 text-muted hover:bg-surface-hover hover:text-fg active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 14l5-5 5 5" /></svg>
+    </button>
+    <button
+      type="button"
+      aria-label={`Bajar ${area.nombre}`}
+      title={`Bajar ${area.nombre}`}
+      disabled={!puedeBajar}
+      onclick={onBajar}
+      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 text-muted hover:bg-surface-hover hover:text-fg active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
+    </button>
+  </div>
 
   {#if !colapsada}
     <div class="border-t border-line-weak">

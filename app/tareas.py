@@ -12,6 +12,7 @@ import re
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -29,6 +30,12 @@ from app.models import (
 router = APIRouter(prefix="/api/tareas", tags=["tareas"])
 
 _FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+class AreaCreate(BaseModel):
+    nombre: str | None = None
+    color: str | None = None
+    orden: int | None = None
 
 
 def _nombre_valido(value: object, entidad: str) -> str:
@@ -148,18 +155,18 @@ def listar_areas(session: Session = Depends(get_session)):
 
 @router.post("/areas", status_code=201, summary="Crear un área (admin)")
 def crear_area(
-    payload: dict,
+    payload: AreaCreate,
     session: Session = Depends(get_session),
     username: str = Depends(require_admin),
 ):
-    nombre = _nombre_valido(payload.get("nombre"), "área")
-    color = _color_valido(payload.get("color"))
+    nombre = _nombre_valido(payload.nombre, "área")
+    color = _color_valido(payload.color)
     if session.scalar(select(TareaArea).where(TareaArea.nombre == nombre)):
         raise HTTPException(status_code=409, detail=f"ya existe el área {nombre!r}")
     area = TareaArea(
         nombre=nombre,
         color=color,
-        orden=int(payload.get("orden") or 0),
+        orden=payload.orden or 0,
         created_by=username,
     )
     session.add(area)

@@ -190,6 +190,15 @@ def test_crud_areas_tareas_orden_y_rename(env):
     assert "Vacia" not in [a["nombre"] for a in client.get("/api/tareas/areas").json()]
 
 
+def test_crear_area_orden_no_numerico_422_sin_crear(env):
+    client = _admin(env)
+    response = client.post(
+        "/api/tareas/areas", json={"nombre": "Caja", "orden": "no-es-numero"}
+    )
+    assert response.status_code == 422, response.text
+    assert client.get("/api/tareas/areas").json() == []
+
+
 # --- 4. Guards de borrado (409/ok) ---
 
 

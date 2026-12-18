@@ -1364,3 +1364,73 @@ def test_columnas_aforo_y_llegada_migradas_en_db_con_esquema_viejo(tmp_path):
             body = client.get("/api/ajustes").json()
             assert body["aforo"] == 120
             assert body["estado_llegada"] is None
+
+
+# --- T5 (S12): Ajustes > Personas ---
+
+
+def _admin_personas_client(tmp_path):
+    """App con valen como admin y login por cookie (sin Bearer), como el
+    navegador en Ajustes."""
+    app = create_app(
+        _settings(tmp_path, admins="valen")
+    )
+    return TestClient(app)
+
+
+def test_personas_anonimo_redirige_a_login(anon_client):
+    response = anon_client.get("/ajustes/personas", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_personas_pagina_lista_y_acciones_con_cookie_admin(tmp_path):
+    with _admin_personas_client(tmp_path) as client:
+        login = client.post(
+            "/login",
+            data={"username": "valen", "password": "testpass123"},
+            follow_redirects=False,
+        )
+        assert login.status_code == 303
+        page = client.get("/ajustes/personas")
+        assert page.status_code == 200
+        assert "Personas" in page.text
+        assert "Cuqui" not in page.text
+
+        # Alta con cookie de sesión (sin Authorization), igual que el fetch de la página.
+        created = client.post("/api/tareas/personas", json={"nombre": "Cuqui"})
+        assert created.status_code == 201, created.text
+        persona = created.json()
+        assert "Cuqui" in client.get("/ajustes/personas").text
+
+        renamed = client.patch(
+            f"/api/tareas/personas/{persona['id']}", json={"nombre": "Cuqui Pérez"}
+        )
+        assert renamed.status_code == 200
+        assert "Cuqui Pérez" in client.get("/ajustes/personas").text
+
+        deleted = client.delete(f"/api/tareas/personas/{persona['id']}")
+        assert deleted.status_code == 200
+        assert "Cuqui Pérez" not in client.get("/ajustes/personas").text
+
+
+def test_personas_link_en_el_sidebar_de_ajustes(client):
+    for url in ("/ajustes", "/ajustes/tags", "/ajustes/sectores", "/ajustes/personas"):
+        html = client.get(url).text
+        assert 'href="/ajustes/personas"' in html, url
+
+
+def test_personas_no_admin_ve_lista_pero_api_rechaza_escritura(tmp_path):
+    app = create_app(_settings(tmp_path))
+    with TestClient(app) as client:
+        login = client.post(
+            "/login",
+            data={"username": "valen", "password": "testpass123"},
+            follow_redirects=False,
+        )
+        assert login.status_code == 303
+        page = client.get("/ajustes/personas")
+        assert page.status_code == 200
+        assert "Solo administradores" in page.text
+        response = client.post("/api/tareas/personas", json={"nombre": "Cuqui"})
+        assert response.status_code == 403
