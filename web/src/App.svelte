@@ -81,6 +81,19 @@
     { id: "listWeek", label: "Agenda" },
   ];
   let vista = $state<Vista>("resumen");
+
+  // --- loscotask (T1): barra de apps — Reservas y Tareas (L3: sin
+  // prefijo «Losco»; la marca vive sola arriba del sidebar) ---
+
+  /** App activa según el sidebar izquierdo. `reservas` abre por
+   * defecto (S1); `tareas` muestra su estado vacío hasta que llegue
+   * la implementación del PRD (S2). */
+  type App = "reservas" | "tareas";
+  const APPS: { id: App; label: string }[] = [
+    { id: "reservas", label: "Reservas" },
+    { id: "tareas", label: "Tareas" },
+  ];
+  let app = $state<App>("reservas");
   /** Aforo configurable (S6): alimenta `N%` y `de M cap.` del panel.
    * 120 = fallback, igual que el seed del backend, si el fetch falla. */
   let aforo = $state(120);
@@ -428,13 +441,44 @@
   });
 </script>
 
-<!-- L14: layout de alto fijo — header fijo, el resto scrollea
-por dentro de cada columna; nada se sale del viewport. Sin padding ni gap:
-los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
-<div class="flex h-screen flex-col overflow-hidden">
+<!-- L14: layout de alto fijo — barra de apps fija a la izquierda,
+header fijo, el resto scrollea por dentro de cada columna; nada se sale
+del viewport. Sin padding ni gap: los paneles quedan pegados entre sí y a
+los bordes, esquinas rectas. -->
+<div class="flex h-screen overflow-hidden">
+<!-- loscotask T1 (S1): barra izquierda de apps. La marca «Losco» vive
+acá; los botones del sidebar identifican cada app — el header de
+reservas no repite el nombre (L2). Filas h-8 con seleccionado
+bg-surface-active (el patrón de nav de Chatwoot). -->
+<aside class="flex w-56 shrink-0 flex-col border-r border-line bg-surface">
+  <div class="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
+    <img class="block h-8 w-8 rounded-md" src="/static/LoscoLogo.jpg" alt="Losco">
+    <span class="text-base font-medium text-fg">Losco</span>
+  </div>
+  <nav class="flex flex-col gap-0.5 p-2" aria-label="Apps">
+    {#each APPS as a (a.id)}
+      <button
+        type="button"
+        aria-current={app === a.id ? "page" : undefined}
+        class="flex h-8 items-center gap-2 rounded-lg px-2 text-sm {app === a.id
+          ? 'bg-surface-active font-medium text-fg'
+          : 'text-muted hover:bg-surface-hover hover:text-fg'}"
+        onclick={() => (app = a.id)}
+      >
+        {#if a.id === "reservas"}
+          <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v2.25M17 3v2.25M3.75 9h16.5M5.25 5.25h13.5a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-12a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
+        {:else}
+          <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.25H6.75A1.5 1.5 0 0 0 5.25 6.75v12a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-2.25M12 3.75h6a1.5 1.5 0 0 1 1.5 1.5v6M9.75 10.5l7.5-7.5m0 0v4.5m-4.5-4.5h4.5"/></svg>
+        {/if}
+        {a.label}
+      </button>
+    {/each}
+  </nav>
+</aside>
+
+<div class="flex min-w-0 flex-1 flex-col">
 <header class="flex flex-wrap items-center gap-3 px-5 py-2.5 border-b border-line">
-  <span class="text-xl font-semibold tracking-wide">Losco</span>
-  <span class="text-sm text-muted">Reservas</span>
+  {#if app === "reservas"}
   <!-- resumen-diario T3 (S1): selector de vistas al lado de la marca —
   segmented control con pestañas redondeadas, la activa con tinte brand.
   Visto: cada pestaña es un <button role="tab"> con aria-selected. -->
@@ -455,8 +499,15 @@ los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
       >{v.label}</button>
     {/each}
   </nav>
+  {:else}
+  <!-- loscotask T1 (L2/L3): sólo el panel de tareas lleva su nombre en
+  el header, sin prefijo («Tareas»); reservas no lo repite porque el
+  sidebar ya lo identifica. -->
+  <span class="text-base font-medium text-fg">Tareas</span>
+  {/if}
 </header>
 
+{#if app === "reservas"}
 <main class="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
   {#if vista === "resumen"}
     <!-- resumen-diario (T4): panel del artboard 01 · Resumen Diario -->
@@ -495,6 +546,19 @@ los paneles quedan pegados entre sí y a los bordes, esquinas rectas. -->
     </div>
   {/if}
 </main>
+{:else}
+  <!-- loscotask T1 (S2, L3): Tareas todavía no está implementado — el
+  estado vacío del sistema (título + subtítulo, sin acciones). -->
+  <main class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div class="flex flex-1 items-center justify-center p-5">
+      <div class="max-w-md text-center">
+        <h2 class="text-2xl font-medium text-fg">Tareas</h2>
+        <p class="mt-1 text-sm text-muted">El gestor de tareas y checklists está en camino: el PRD aprobado se va a implementar en este panel.</p>
+      </div>
+    </div>
+  </main>
+{/if}
+</div>
 </div>
 
 <!-- Gestión de reserva: drawer superpuesto, no columna del layout. El

@@ -1,0 +1,75 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * loscotask (T1): barra de apps — la marca «Losco» pasa al sidebar izquierdo,
+ * que alterna entre el panel de Reservas y el nuevo Tareas (S1, L3: las
+ * secciones van sin prefijo «Losco»; la marca queda sola en el sidebar).
+ *
+ * Lo observable que se pina:
+ *  - el sidebar muestra la marca «Losco» y las dos apps, con Reservas
+ *    activa al abrir (S1);
+ *  - al tocar Tareas el header pasa a decir «Tareas», las pestañas de
+ *    vistas desaparecen y su panel muestra el estado vacío (S2: por ahora no
+ *    hay nada implementado);
+ *  - volver a Reservas restaura el Resumen Diario con sus pestañas.
+ *
+ * El backend no corre: la API se mockea con page.route, igual que en
+ * tema.spec.ts / resumen-diario.spec.ts.
+ */
+
+async function mockDashboardApi(page: Page) {
+  await page.route("**/api/estados*", (route) =>
+    route.fulfill({ json: [{ estado: "pendiente", label: "Pendiente", color: "#94a3b8" }] }),
+  );
+  await page.route("**/api/reservas*", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/sectores*", (route) => route.fulfill({ json: [] }));
+}
+
+test.describe("barra de apps", () => {
+  test("abre en Reservas con la marca Losco en el sidebar", async ({ page }) => {
+    await mockDashboardApi(page);
+    await page.goto("/static/calendar/index.html");
+
+    // El panel de reservas sigue siendo lo primero que se ve (vista inicial).
+    await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toBeVisible();
+
+    // S1: la marca visible de la página es «Losco», arriba del sidebar
+  // (L3): las secciones van sin prefijo («Reservas» y «Tareas»).
+    await expect(page.locator("aside").getByText("Losco", { exact: true })).toBeVisible();
+    // L2/L3: el header de reservas no repite el nombre de la sección —
+    // con el botón del sidebar alcanza; el header arranca con las vistas.
+    await expect(page.getByRole("banner")).not.toContainText("Reservas");
+    await expect(page.getByRole("banner")).toContainText("Resumen Diario");
+
+    // Reservas activa al abrir; Tareas sin seleccionar.
+    const apps = page.getByRole("navigation", { name: "Apps" });
+    await expect(apps.getByRole("button", { name: "Reservas" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(apps.getByRole("button", { name: "Tareas" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
+  test("Tareas: estado vacío sin pestañas de reservas, y volver restaura", async ({ page }) => {
+    await mockDashboardApi(page);
+    await page.goto("/static/calendar/index.html");
+
+    await page.getByRole("button", { name: "Tareas" }).click();
+
+    // S2: el panel de Tareas es su estado vacío — título + subtítulo.
+    await expect(page.getByRole("banner")).toContainText("Tareas");
+    await expect(page.getByRole("heading", { name: "Tareas" })).toBeVisible();
+    await expect(page.getByRole("tab")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toHaveCount(0);
+
+    // Volver: el Resumen Diario y sus seis pestañas vuelven a estar.
+    await page.getByRole("button", { name: "Reservas" }).click();
+    await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Resumen Diario" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+});

@@ -72,7 +72,11 @@ test("dashboard: el drawer se superpone sin robarle ancho al calendario", async 
   // Y lo importante: el calendario sigue midiendo lo mismo.
   const anchoAbierto = (await columna.boundingBox())!.width;
   expect(anchoAbierto).toBe(anchoCerrado);
-  expect(anchoAbierto).toBe(VIEWPORT.ancho);
+  // loscotask T1: el ancho completo del viewport ahora lo reparten la
+  // barra de apps + el panel: lo que mide el calendario es el viewport
+  // menos el sidebar, con o sin drawer abierto.
+  const barra = (await page.locator("aside").boundingBox())!.width;
+  expect(Math.round(anchoAbierto + barra)).toBe(VIEWPORT.ancho);
 });
 
 test("dashboard: Escape y click en el fondo cierran el drawer", async ({ page }) => {
