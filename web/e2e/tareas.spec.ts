@@ -819,16 +819,18 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(chipHoy).toHaveAttribute("aria-pressed", "true");
     await expect(chipHoy).toHaveClass(/bg-brand\/10/);
 
-    // S17/S18/S19: controles con el estilo del panel de Reservas —
-    // bordes rectos y filas con divisor (divide-x), activo con tinte brand.
+    // S17/S18/S19 (L9): modo, días y áreas usan la tira de Reservas
+    // (losco-strip con chips individuales redondeados, activo con brand).
     await expect(btnSemana).toHaveClass(/border-brand\/35/);
     await expect(btnSemana).toHaveClass(/bg-brand\/10/);
-    await expect(page.locator('[aria-label="Días laborables"]')).toHaveClass(/divide-x/);
+    await expect(page.locator('[aria-label="Días laborables"]')).toHaveClass(/losco-strip/);
+    await expect(page.locator('[aria-label="Días laborables"]')).toHaveClass(/rounded/);
     // El selector de áreas es la tira de Reservas (losco-strip con chips
     // individuales), no la variante con divisores.
     await expect(page.locator('[aria-label="Selector de áreas"]')).toHaveClass(/losco-strip/);
     await expect(page.locator('[aria-label="Selector de áreas"]')).toHaveClass(/rounded/);
-    expect(await chipHoy.evaluate((el) => getComputedStyle(el).borderRadius)).toBe("0px");
+    // Los chips de día también son 4px, como los de Reservas.
+    expect(await chipHoy.evaluate((el) => getComputedStyle(el).borderRadius)).toBe("4px");
     // El chip de área es idéntico al de Reservas: 4px de radio.
     expect(await chip(page, "1").evaluate((el) => getComputedStyle(el).borderRadius)).toBe("4px");
 

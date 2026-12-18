@@ -557,11 +557,11 @@
             </div>
           </div>
 
-          <!-- S18: selector de modo — patrón copiado de ResumenDiario
-          "Total reservas" (mismo segmented control: contenedor, bordes,
-          tamaño y estado activo con tinte brand). -->
+          <!-- S18/L9: selector de modo — copia exacta del filtro de
+          estados de ResumenDiario (tira losco-strip, chips individuales
+          con borde, activo con tinte brand). -->
           <div
-            class="losco-strip mt-4 inline-flex w-fit items-center gap-0.5 rounded-none border border-line bg-surface-hover p-0.5"
+            class="losco-strip mt-4 inline-flex w-fit items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
             role="group"
             aria-label="Modo de período"
           >
@@ -570,7 +570,7 @@
               data-testid="modo-dia"
               aria-pressed={modo === "dia"}
               onclick={() => elegirModo("dia")}
-              class="rounded-none border px-2 py-1 text-[10px] font-bold {modo === "dia"
+              class="rounded border px-2 py-1 text-[10px] font-bold {modo === "dia"
                 ? 'border-brand/35 bg-brand/10 text-brand-text'
                 : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
             >Por día</button>
@@ -579,7 +579,7 @@
               data-testid="modo-semana"
               aria-pressed={modo === "semana"}
               onclick={() => elegirModo("semana")}
-              class="rounded-none border px-2 py-1 text-[10px] font-bold {modo === "semana"
+              class="rounded border px-2 py-1 text-[10px] font-bold {modo === "semana"
                 ? 'border-brand/35 bg-brand/10 text-brand-text'
                 : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
             >Por semana</button>
@@ -588,16 +588,16 @@
               data-testid="modo-mes"
               disabled
               title="Próximamente"
-              class="cursor-not-allowed rounded-none border border-transparent px-2 py-1 text-[10px] font-bold text-faint opacity-60"
+              class="cursor-not-allowed rounded border border-transparent px-2 py-1 text-[10px] font-bold text-faint opacity-60"
             >Por mes</button>
           </div>
 
-          <!-- L7 (S15-imagen): los chips de días van DEBAJO del selector
-          de modo y SÓLO se ven en Por semana. Bordes rectos (90°), la
-          división entre opciones la da divide-x (sin borde por botón). -->
+          <!-- L9: los chips de días van DEBAJO del selector de modo, SÓLO
+          se ven en Por semana, y usan el mismo chip de Reservas (redon
+          deado con borde, activo con tinte brand). -->
           {#if modo === "semana"}
             <div
-              class="mt-3 inline-flex w-fit divide-x divide-line border border-line bg-surface-hover"
+              class="losco-strip mt-3 inline-flex w-fit items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
               role="group"
               aria-label="Días laborables"
             >
@@ -608,9 +608,9 @@
                   data-dia-chip
                   data-date={d.iso}
                   aria-pressed={d.iso === fecha}
-                  class="inline-flex h-6 items-center rounded-none px-2 text-[10px] font-medium {d.iso === fecha
-                    ? 'bg-brand/10 font-bold text-brand-text'
-                    : 'text-muted hover:bg-surface-active hover:text-fg'}"
+                  class="rounded border px-2 py-1 text-[10px] font-medium {d.iso === fecha
+                    ? 'border-brand/35 bg-brand/10 font-bold text-brand-text'
+                    : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
                   onclick={() => irADia(d.iso)}
                 >{d.etiqueta}</button>
               {/each}
