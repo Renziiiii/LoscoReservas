@@ -24,6 +24,7 @@ from app.estados import asegurar_estados, router as estados_router
 from app.iframe import router as iframe_router
 from app.reservas import router as reservas_router
 from app.sectores import asegurar_columnas_reserva, router as sectores_router
+from app.seed_tareas import asegurar_tareas
 from app.tareas import router as tareas_router
 from app.webhooks import router as webhooks_router
 
@@ -63,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _asegurar_columna_estado_llegada(engine)
         asegurar_columnas_reserva(engine)
         asegurar_estados(engine, settings)
+        asegurar_tareas(engine)
         from app.estados import backfill_colores
         backfill_colores(engine)
         if settings.scheduler_enabled:

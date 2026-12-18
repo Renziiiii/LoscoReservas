@@ -40,8 +40,9 @@
     onObs,
   }: Props = $props();
 
-  const COLUMNAS =
-    "grid grid-cols-[minmax(0,1.6fr)_repeat(5,28px)_120px_minmax(150px,240px)] items-center gap-3";
+  const columnas = $derived(
+    `minmax(0,1.6fr) repeat(${dias.length},28px) 120px minmax(150px,240px)`,
+  );
 </script>
 
 <section
@@ -100,7 +101,10 @@
   {#if !colapsada}
     <div class="border-t border-line-weak">
       <!-- Cabecera de columnas: Tarea | 5 días | Resp. | Observaciones -->
-      <div class="{COLUMNAS} border-b border-line-weak bg-surface-hover px-4 py-2 text-xs font-medium text-muted">
+      <div
+        class="grid items-center gap-3 border-b border-line-weak bg-surface-hover px-4 py-2 text-xs font-medium text-muted"
+        style={`grid-template-columns: ${columnas}`}
+      >
         <span>Tarea</span>
         {#each dias as d (d.iso)}
           <span

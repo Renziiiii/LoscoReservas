@@ -9,7 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
  * resto de los specs.
  */
 
-const HOY = new Date().toLocaleDateString("sv");
+const HOY = "2026-12-18";
 
 function isoMasDias(iso: string, delta: number): string {
   const [a, m, d] = iso.split("-").map(Number);
@@ -227,6 +227,7 @@ async function openTareas(
   await page.route("**/api/auth/me*", (route) =>
     route.fulfill({ json: { username: usuario, is_admin: isAdmin } }),
   );
+  await page.clock.setFixedTime(new Date(2026, 11, 18, 12, 0, 0));
   await page.goto("/static/calendar/index.html");
   await page.getByRole("button", { name: "Tareas" }).click();
   // Setter para cambiar el usuario mockeado entre recargas.
@@ -246,6 +247,7 @@ const tarea = (page: Page, id: string) => page.getByTestId(`task-${id}`);
 test.describe("LoscoTask — panel de Tareas", () => {
   test("S4/S5: muestra las 5 áreas con bullet, contadores y global 12/42", async ({ page }) => {
     await openTareas(page);
+    await page.getByTestId("modo-dia").click();
 
     await expect(page.getByRole("heading", { name: "Tareas por área" })).toBeVisible();
     await expect(page.getByTestId("global-tareas")).toContainText("12/42 tareas");
@@ -359,6 +361,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     page,
   }) => {
     const api = await openTareas(page, "cuqui");
+    await page.getByTestId("modo-dia").click();
 
     // spb-4 arranca sin marcar (diasHechos = 0).
     const check = tarea(page, "spb-4").locator(`[data-date="${HOY}"]`);
@@ -370,6 +373,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
 
     // Mismo usuario tras recargar: sigue marcado.
     await page.reload();
+    await page.getByTestId("modo-dia").click();
     await expect(tarea(page, "spb-4").locator(`[data-date="${HOY}"]`)).toHaveAttribute(
       "aria-checked",
       "true",
@@ -380,6 +384,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await api.cambiarUsuario("otro");
     await page.reload();
     await expect(page.getByTestId("sidebar-user")).toContainText("otro");
+    await page.getByTestId("modo-dia").click();
     await expect(tarea(page, "spb-4").locator(`[data-date="${HOY}"]`)).toHaveAttribute(
       "aria-checked",
       "false",
@@ -390,6 +395,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await api.cambiarUsuario("cuqui");
     await page.reload();
     await expect(page.getByTestId("sidebar-user")).toContainText("cuqui");
+    await page.getByTestId("modo-dia").click();
     await expect(tarea(page, "spb-4").locator(`[data-date="${HOY}"]`)).toHaveAttribute(
       "aria-checked",
       "true",
@@ -414,16 +420,22 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(tarea(page, "caja-1")).toBeVisible();
   });
 
-  test("Período: ‹ › mueve la ventana de 5 días y la columna del período", async ({ page }) => {
+  test("Período: ‹ › mueven la semana o el día y la columna del período", async ({ page }) => {
     await openTareas(page);
 
+    // Semana por defecto: 5 columnas Mié–Dom de la semana ISO de hoy.
     const labels = box(page, "caja").getByTestId("weekday-label");
     await expect(labels).toHaveCount(5);
-    const antes = await labels.allTextContents();
-
-    // El input de período arranca en hoy y la columna del período es hoy.
-    const inputPeriodo = page.getByLabel("Período");
-    await expect(inputPeriodo).toHaveValue(HOY);
+    const antesTitulos = await labels.evaluateAll((els) =>
+      els.map((e) => e.getAttribute("title")),
+    );
+    expect(antesTitulos).toEqual([
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+    ]);
     const marcado = await page
       .locator('[data-testid="task-caja-1"] [data-periodo="true"]')
       .getAttribute("data-date");
@@ -434,30 +446,54 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await check.click();
     await expect(check).toHaveAttribute("aria-checked", "true");
 
-    await page.getByRole("button", { name: "Día siguiente" }).click();
-
-    const manana = isoMasDias(HOY, 1);
-    await expect(inputPeriodo).toHaveValue(manana);
-    const despues = await labels.allTextContents();
-    expect(despues).not.toEqual(antes);
-    // La ventana se corrió un día: el primer label es el segundo anterior.
-    expect(despues[0]).toBe(antes[1]);
-
-    // La columna marcada como período siguió al nuevo día.
-    const marcadoManana = await page
-      .locator('[data-testid="task-caja-1"] [data-periodo="true"]')
-      .getAttribute("data-date");
-    expect(marcadoManana).toBe(manana);
+    // En semana, › avanza la semana completa (+7 días en cada columna).
+    await page.getByRole("button", { name: "Semana siguiente" }).click();
+    await expect(page.getByTestId("rango-semana")).toHaveText(
+      "21/12 – 27/12/2026 · Diciembre",
+    );
+    await expect(page.getByRole("heading", { name: "Semana 52" })).toBeVisible();
+    const despues = await labels.evaluateAll((els) =>
+      els.map((e) => e.getAttribute("title")),
+    );
+    expect(despues).toEqual([
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25",
+      "2026-12-26",
+      "2026-12-27",
+    ]);
+    await page.getByRole("button", { name: "Semana anterior" }).click();
+    await expect(page.getByTestId("rango-semana")).toHaveText(
+      "14/12 – 20/12/2026 · Diciembre",
+    );
     await expect(
       tarea(page, "spb-4").locator(`[data-date="${HOY}"]`),
     ).toHaveAttribute("aria-checked", "true");
-    await expect(
-      tarea(page, "spb-4").locator(`[data-date="${manana}"]`),
-    ).toHaveAttribute("aria-checked", "false");
 
-    // ‹ vuelve al día anterior.
+    // Un chip de día pasa a Por día con una sola columna para esa fecha.
+    await page.locator('[data-dia-chip][data-date="2026-12-17"]').click();
+    await expect(page.getByTestId("modo-dia")).toHaveAttribute("aria-pressed", "true");
+    await expect(labels).toHaveCount(1);
+    await expect(labels).toHaveText("Jue");
+    await expect(labels).toHaveAttribute("title", "2026-12-17");
+    const marcadoJue = await page
+      .locator('[data-testid="task-caja-1"] [data-periodo="true"]')
+      .getAttribute("data-date");
+    expect(marcadoJue).toBe("2026-12-17");
+
+    // En día, › mueve un solo día.
+    await page.getByRole("button", { name: "Día siguiente" }).click();
+    await expect(labels).toHaveText("Vie");
+    await expect(labels).toHaveAttribute("title", HOY);
+    await expect(
+      tarea(page, "spb-4").locator(`[data-date="${HOY}"]`),
+    ).toHaveAttribute("aria-checked", "true");
     await page.getByRole("button", { name: "Día anterior" }).click();
-    await expect(inputPeriodo).toHaveValue(HOY);
+    await expect(labels).toHaveAttribute("title", "2026-12-17");
+
+    // En día, el chip elige la fecha directa.
+    await page.locator(`[data-dia-chip][data-date="${HOY}"]`).click();
+    await expect(labels).toHaveAttribute("title", HOY);
   });
 
   test("S9: las observaciones se persisten por usuario tras recargar", async ({ page }) => {
@@ -506,12 +542,13 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(chip(page, "20")).toContainText("Depósito");
     await expect(page.getByTestId("task-101")).toContainText("Prender horno");
     await expect(page.getByTestId("task-201")).toContainText("Contar cajas");
-    await expect(page.getByTestId("global-tareas")).toContainText("0/3 tareas");
+    await expect(page.getByTestId("global-tareas")).toContainText("0/15 tareas");
     await expect(box(page, "caja")).toHaveCount(0);
   });
 
   test("API: togglear un check hace PUT y el estado viene de GET /checks", async ({ page }) => {
     const api = await openTareas(page, "cuqui", { tareas: { areas: AREAS_API } });
+    await page.getByTestId("modo-dia").click();
 
     const check = tarea(page, "101").locator(`[data-date="${HOY}"]`);
     await expect(check).toHaveAttribute("aria-checked", "false");
@@ -527,6 +564,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
 
     // Recarga: el estado sale del GET /checks del servidor.
     await page.reload();
+    await page.getByTestId("modo-dia").click();
     await expect(tarea(page, "101").locator(`[data-date="${HOY}"]`)).toHaveAttribute(
       "aria-checked",
       "true",
@@ -546,6 +584,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
 
   test("Fallback: si /api/tareas devuelve 404, el panel usa los datos demo", async ({ page }) => {
     await openTareas(page, "cuqui", { tareas: "404" });
+    await page.getByTestId("modo-dia").click();
 
     await expect(page.locator("[data-area-chip]")).toHaveCount(5);
     await expect(page.getByTestId("task-caja-1")).toBeVisible();
@@ -555,11 +594,14 @@ test.describe("LoscoTask — panel de Tareas", () => {
     const check = tarea(page, "spb-4").locator(`[data-date="${HOY}"]`);
     await check.click();
     await expect(check).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("global-tareas")).toContainText("13/42 tareas");
     await page.reload();
+    await page.getByTestId("modo-dia").click();
     await expect(tarea(page, "spb-4").locator(`[data-date="${HOY}"]`)).toHaveAttribute(
       "aria-checked",
       "true",
     );
+    await expect(page.getByTestId("global-tareas")).toContainText("13/42 tareas");
   });
 
   test("S13: Editar listado está habilitado sólo para admins", async ({ page }) => {
@@ -701,5 +743,104 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(areaTerraza.locator('input[type="text"]').first()).toHaveValue("Terraza Norte");
     await dialog.getByRole("button", { name: "Eliminar área Terraza Norte" }).click();
     await expect(dialog.locator('[data-testid^="edit-area-"]')).toHaveCount(1);
+  });
+
+  /** Mock del prototipo: 5 áreas, 42 tareas y 12 checks en HOY
+   * (Caja 5, Salón PB 3, Ambiente 4), como la semilla del backend. */
+  function prototipoSeed(): { areas: AreaApi[]; checks: CheckApi[] } {
+    const defs = [
+      { id: 1, nombre: "Caja", color: "#e54666", orden: 0, cantidad: 5, hechos: 5 },
+      { id: 2, nombre: "Salón PB", color: "#0eb39e", orden: 1, cantidad: 16, hechos: 3 },
+      { id: 3, nombre: "Salón PA", color: "#7eb6ff", orden: 2, cantidad: 6, hechos: 0 },
+      { id: 4, nombre: "Ambiente", color: "#ffd60a", orden: 3, cantidad: 6, hechos: 4 },
+      { id: 5, nombre: "Barra", color: "#2781f6", orden: 4, cantidad: 9, hechos: 0 },
+    ];
+    let tareaId = 100;
+    const checks: CheckApi[] = [];
+    const areas: AreaApi[] = defs.map((d) => {
+      const tareas: TareaApi[] = Array.from({ length: d.cantidad }, (_, i) => {
+        const id = ++tareaId;
+        if (i < d.hechos) {
+          checks.push({
+            tarea_id: id,
+            fecha: HOY,
+            hecho: true,
+            actualizado_por: "cuqui",
+          });
+        }
+        return {
+          id,
+          area_id: d.id,
+          nombre: `${d.nombre} tarea ${i + 1}`,
+          resp: i === 0 ? "Cuqui" : null,
+          orden: i,
+        };
+      });
+      return {
+        id: d.id,
+        nombre: d.nombre,
+        color: d.color,
+        orden: d.orden,
+        tareas,
+      };
+    });
+    return { areas, checks };
+  }
+
+  test("Control: Período Semana, modos, chips de días, contador y Encargado", async ({ page }) => {
+    await openTareas(page, "cuqui", { tareas: prototipoSeed() });
+
+    // Cuadrante Período: eyebrow, semana ISO y rango legible.
+    await expect(page.getByText("Período", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Semana 51" })).toBeVisible();
+    await expect(page.getByTestId("rango-semana")).toHaveText(
+      "14/12 – 20/12/2026 · Diciembre",
+    );
+
+    // Por semana activo por defecto; Por mes deshabilitado con su aviso.
+    const btnDia = page.getByTestId("modo-dia");
+    const btnSemana = page.getByTestId("modo-semana");
+    const btnMes = page.getByTestId("modo-mes");
+    await expect(btnSemana).toHaveAttribute("aria-pressed", "true");
+    await expect(btnDia).toHaveAttribute("aria-pressed", "false");
+    await expect(btnMes).toBeDisabled();
+    await expect(btnMes).toHaveAttribute("title", "Próximamente");
+
+    // Chips de días: los 5 días laborables Mié–Dom; hoy (Vie) destacado.
+    const chipsDia = page.locator("[data-dia-chip]");
+    await expect(chipsDia).toHaveCount(5);
+    expect(await chipsDia.allTextContents()).toEqual(["Mié", "Jue", "Vie", "Sáb", "Dom"]);
+    const chipHoy = page.locator(`[data-dia-chip][data-date="${HOY}"]`);
+    await expect(chipHoy).toHaveAttribute("aria-pressed", "true");
+    await expect(chipHoy).toHaveClass(/bg-surface-active/);
+
+    // Contador grande: 12 checks / (42 tareas × 5 días) en Por semana.
+    await expect(page.getByTestId("global-tareas")).toContainText("12/210 tareas");
+    // Barra segmentada debajo de los chips.
+    await expect(page.locator('[role="img"][aria-label="Progreso por área"]')).toBeVisible();
+    // Chip de Encargado con affordance deshabilitada.
+    const encargado = page.getByTitle("Filtro por encargado: próximamente");
+    await expect(encargado).toContainText("Encargado:");
+    await expect(encargado).toContainText("cuqui");
+    await expect(encargado).toBeDisabled();
+
+    // ‹ › en Por semana mueve el rango una semana completa.
+    await page.getByRole("button", { name: "Semana siguiente" }).click();
+    await expect(page.getByTestId("rango-semana")).toHaveText(
+      "21/12 – 27/12/2026 · Diciembre",
+    );
+    await expect(page.getByRole("heading", { name: "Semana 52" })).toBeVisible();
+    await page.getByRole("button", { name: "Semana anterior" }).click();
+    await expect(page.getByTestId("rango-semana")).toHaveText(
+      "14/12 – 20/12/2026 · Diciembre",
+    );
+
+    // Clic en un chip de día cambia a Por día: 1 columna y 12/42.
+    await chipHoy.click();
+    await expect(btnDia).toHaveAttribute("aria-pressed", "true");
+    await expect(btnSemana).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("global-tareas")).toContainText("12/42 tareas");
+    await expect(box(page, "1").getByTestId("weekday-label")).toHaveCount(1);
+    await expect(box(page, "1").getByTestId("weekday-label")).toHaveText("Vie");
   });
 });

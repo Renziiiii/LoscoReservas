@@ -11,9 +11,12 @@ import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.db import Base, make_engine
 from app.main import create_app
+from app.models import Tarea, TareaArea
 
 TEST_USERS = "admin:adminpass,valen:testpass123"
 TEST_ADMINS = "admin"
@@ -31,13 +34,23 @@ def _make_settings(tmp_path) -> Settings:
 
 @pytest.fixture()
 def env(tmp_path):
-    """App con DB limpia + TestClient compartido y ruta de la DB."""
+    """App con catálogo vacío + TestClient compartido y ruta de la DB.
+
+    El arranque limpio siembra el prototipo (5 áreas / 42 tareas); los tests
+    de CRUD/permisos parten del catálogo vacío para no depender de la semilla.
+    """
     app = create_app(_make_settings(tmp_path))
+    db = tmp_path / "reservas.db"
     with TestClient(app) as test_client:
+        con = sqlite3.connect(db)
+        con.execute("DELETE FROM tareas_tarea")
+        con.execute("DELETE FROM tareas_area")
+        con.commit()
+        con.close()
         yield {
             "client": test_client,
             "app": app,
-            "db": tmp_path / "reservas.db",
+            "db": db,
         }
 
 
@@ -397,3 +410,88 @@ def test_arranque_crea_tablas_tareas_sin_migracion_manual(env):
         "tareas_evento",
         "tareas_persona",
     } <= tablas
+
+
+# --- 8. Semilla del prototipo (idempotente) ---
+
+
+def test_arranque_limpio_siembra_5_areas_y_42_tareas(tmp_path):
+    app = create_app(_make_settings(tmp_path))
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/auth/login",
+            data={"username": "admin", "password": "adminpass"},
+        )
+        assert response.status_code == 200, response.text
+        client.headers["Authorization"] = f"Bearer {response.json()['access_token']}"
+
+        areas = client.get("/api/tareas/areas").json()
+        assert [
+            (a["nombre"], a["color"], a["orden"]) for a in areas
+        ] == [
+            ("Caja", "#e54666", 0),
+            ("Salón PB", "#0eb39e", 1),
+            ("Salón PA", "#7eb6ff", 2),
+            ("Ambiente", "#ffd60a", 3),
+            ("Barra", "#2781f6", 4),
+        ]
+        assert [len(a["tareas"]) for a in areas] == [5, 16, 6, 6, 9]
+        assert sum(len(a["tareas"]) for a in areas) == 42
+
+        caja = areas[0]["tareas"]
+        assert [t["nombre"] for t in caja[:2]] == [
+            "Abrir caja y anotar el cambio",
+            "Verificar fondo inicial con el encargado de salón",
+        ]
+        assert all(t["resp"] == "Cuqui" for t in caja)
+        spb = areas[1]["tareas"]
+        assert [t["resp"] for t in spb[:4]] == ["Cuqui", "Cuqui", "Cuqui", None]
+        ambiente = areas[3]["tareas"]
+        assert [t["resp"] for t in ambiente[:5]] == [
+            "Cuqui",
+            "Cuqui",
+            "Cuqui",
+            "Cuqui",
+            None,
+        ]
+        assert areas[4]["tareas"][-1]["nombre"] == (
+            "Utensilios en su lugar: jiggers, cocteleras, coladores, pinzas, tablas"
+        )
+
+
+def test_arranque_con_areas_existentes_no_re_siembra(tmp_path):
+    settings = _make_settings(tmp_path)
+    engine = make_engine(settings.database_path)
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        area = TareaArea(
+            nombre="Previa", color="#123456", orden=7, created_by="admin"
+        )
+        session.add(area)
+        session.flush()
+        session.add(
+            Tarea(
+                area_id=area.id,
+                nombre="Tarea previa",
+                resp="Ana",
+                orden=3,
+                created_by="admin",
+            )
+        )
+        session.commit()
+    engine.dispose()
+
+    app = create_app(settings)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/auth/login",
+            data={"username": "admin", "password": "adminpass"},
+        )
+        assert response.status_code == 200, response.text
+        client.headers["Authorization"] = f"Bearer {response.json()['access_token']}"
+
+        areas = client.get("/api/tareas/areas").json()
+        assert len(areas) == 1
+        assert areas[0]["nombre"] == "Previa"
+        assert [t["nombre"] for t in areas[0]["tareas"]] == ["Tarea previa"]
+        assert areas[0]["tareas"][0]["resp"] == "Ana"

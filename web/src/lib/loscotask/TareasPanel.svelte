@@ -41,9 +41,61 @@
   }
 
   const ETIQUETAS_DIA = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+  const MESES = [
+    "Enero",
+    "Febrero",
+    "Marzo",
+    "Abril",
+    "Mayo",
+    "Junio",
+    "Julio",
+    "Agosto",
+    "Septiembre",
+    "Octubre",
+    "Noviembre",
+    "Diciembre",
+  ];
   const COLOR_NEUTRO = "#94a3b8";
+  type Modo = "dia" | "semana" | "mes";
+  type Dia = { iso: string; etiqueta: string };
+
+  function aFecha(iso: string): Date {
+    const [a, m, d] = partes(iso);
+    return new Date(a, m - 1, d);
+  }
+
+  function fechaAISO(f: Date): string {
+    return `${f.getFullYear()}-${pad(f.getMonth() + 1)}-${pad(f.getDate())}`;
+  }
+
+  function indiceDia(iso: string): number {
+    return aFecha(iso).getDay();
+  }
+
+  function lunesDeSemana(iso: string): string {
+    const dow = (indiceDia(iso) + 6) % 7; // Lunes = 0 … Domingo = 6
+    return isoMasDias(iso, -dow);
+  }
+
+  function numeroSemanaISO(iso: string): number {
+    const f = aFecha(iso);
+    const d = new Date(Date.UTC(f.getFullYear(), f.getMonth(), f.getDate()));
+    const dow = (d.getUTCDay() + 6) % 7;
+    d.setUTCDate(d.getUTCDate() - dow + 3); // jueves identifica la semana ISO
+    const anio = d.getUTCFullYear();
+    const juevesEnero4 = new Date(Date.UTC(anio, 0, 4));
+    const dow4 = (juevesEnero4.getUTCDay() + 6) % 7;
+    juevesEnero4.setUTCDate(juevesEnero4.getUTCDate() - dow4 + 3);
+    return (
+      1 +
+      Math.round(
+        (d.getTime() - juevesEnero4.getTime()) / (7 * 24 * 3600 * 1000),
+      )
+    );
+  }
 
   let fecha = $state(hoyISO());
+  let modo = $state<Modo>("semana");
   /** null = "Todas" (sin filtro); array = sólo esas áreas visibles. */
   let seleccion = $state<string[] | null>(null);
   let colapsadas = $state<string[]>([]);
@@ -159,10 +211,18 @@
     };
   }
 
-  async function cargarChecks(fechaRef: string): Promise<void> {
+  function rangoChecks(fechaRef: string, modoRef: Modo): [string, string] {
+    if (modoRef === "dia") return [fechaRef, fechaRef];
+    const lunes = lunesDeSemana(fechaRef);
+    return [lunes, isoMasDias(lunes, 6)];
+  }
+
+  async function cargarChecks(
+    fechaRef = fecha,
+    modoRef: Modo = modo,
+  ): Promise<void> {
     const seq = ++checksSeq;
-    const desde = isoMasDias(fechaRef, -2);
-    const hasta = isoMasDias(fechaRef, 2);
+    const [desde, hasta] = rangoChecks(fechaRef, modoRef);
     try {
       const res = await fetch(
         `/api/tareas/checks?desde=${desde}&hasta=${hasta}`,
@@ -194,7 +254,7 @@
       if (!Array.isArray(data)) return;
       apiAreas = data as ApiArea[];
       modoApi = true;
-      await cargarChecks(fecha);
+      await cargarChecks();
     } catch {
       modoApi = false;
       apiAreas = [];
@@ -209,7 +269,7 @@
       if (!Array.isArray(data)) return;
       apiAreas = data as ApiArea[];
       modoApi = true;
-      await cargarChecks(fecha);
+      await cargarChecks();
     } catch {
       // se conserva lo último cargado
     }
@@ -219,12 +279,13 @@
     void cargarAreasApi();
   });
 
-  // Al mover el período (o pasar a modo API) se refrescan los checks.
+  // Al mover el período, cambiar de modo o pasar a modo API se refrescan los checks.
   $effect(() => {
     const f = fecha;
+    const m = modo;
     if (!modoApi) return;
     untrack(() => {
-      void cargarChecks(f);
+      void cargarChecks(f, m);
     });
   });
 
@@ -303,12 +364,12 @@
           body: JSON.stringify({ hecho: nuevo }),
         });
         if (!res.ok) {
-          await cargarChecks(fecha);
+          await cargarChecks();
           return;
         }
-        await cargarChecks(fecha);
+        await cargarChecks();
       } catch {
-        await cargarChecks(fecha);
+        await cargarChecks();
       }
       return;
     }
@@ -322,21 +383,53 @@
     guardar(claveObs(), obs);
   }
 
-  // --- ventana de 5 días centrada en el período ---
+  // --- semana ISO, chips de días y columnas según el modo ---
 
-  let dias = $derived.by(() => {
-    const lista: { iso: string; etiqueta: string }[] = [];
-    for (let delta = -2; delta <= 2; delta++) {
-      const iso = isoMasDias(fecha, delta);
-      const [a, m, d] = partes(iso);
-      const etiqueta = ETIQUETAS_DIA[new Date(a, m - 1, d).getDay()];
-      lista.push({ iso, etiqueta });
+  let semana = $derived.by(() => {
+    const lunes = lunesDeSemana(fecha);
+    const domingo = isoMasDias(lunes, 6);
+    const [a1, m1, d1] = partes(lunes);
+    const [a2, m2, d2] = partes(domingo);
+    const meses =
+      m1 === m2
+        ? MESES[m1 - 1]
+        : `${MESES[m1 - 1]}–${MESES[m2 - 1]}`;
+    return {
+      lunes,
+      domingo,
+      numero: numeroSemanaISO(fecha),
+      rango: `${pad(d1)}/${pad(m1)} – ${pad(d2)}/${pad(m2)}/${a2} · ${meses}`,
+    };
+  });
+
+  /** 5 días laborables (Mié–Dom) de la semana ISO del período. */
+  let chipsSemana: Dia[] = $derived.by(() => {
+    const lista: Dia[] = [];
+    for (let i = 2; i <= 6; i++) {
+      const iso = isoMasDias(semana.lunes, i);
+      lista.push({ iso, etiqueta: ETIQUETAS_DIA[indiceDia(iso)] });
     }
     return lista;
   });
 
+  let dias: Dia[] = $derived(
+    modo === "dia"
+      ? [{ iso: fecha, etiqueta: ETIQUETAS_DIA[indiceDia(fecha)] }]
+      : chipsSemana,
+  );
+
   function moverPeriodo(delta: number): void {
-    fecha = isoMasDias(fecha, delta);
+    fecha = isoMasDias(fecha, modo === "semana" ? delta * 7 : delta);
+  }
+
+  function elegirModo(nuevo: Modo): void {
+    if (nuevo === "mes") return;
+    modo = nuevo;
+  }
+
+  function irADia(iso: string): void {
+    fecha = iso;
+    modo = "dia";
   }
 
   // --- contadores por área (checks del día del período) ---
@@ -347,9 +440,19 @@
       hechas: a.tareas.filter((t) => estaHecha(t, fecha)).length,
     })),
   );
-  let totalHechas = $derived(resumen.reduce((n, a) => n + a.hechas, 0));
+  let totalHechas = $derived.by(() => {
+    let n = 0;
+    for (const area of areasOrdenadas) {
+      for (const t of area.tareas) {
+        for (const d of dias) {
+          if (estaHecha(t, d.iso)) n++;
+        }
+      }
+    }
+    return n;
+  });
   let totalTareas = $derived(
-    areasOrdenadas.reduce((n, a) => n + a.tareas.length, 0),
+    areasOrdenadas.reduce((n, a) => n + a.tareas.length, 0) * dias.length,
   );
 
   // --- filtro de áreas (S8) ---
@@ -413,52 +516,94 @@
 <div class="min-h-full bg-background p-5">
   <div class="mx-auto w-full max-w-[1440px] space-y-5">
     <!-- Panel de control: Período + Tareas por área, y acciones. -->
-    <section class="rounded-xl border border-line-weak bg-surface p-5">
-      <div class="grid gap-5 md:grid-cols-2">
+    <section class="rounded-xl border border-line-weak bg-surface p-6">
+      <div class="grid gap-6 md:grid-cols-2">
         <!-- Período -->
         <div>
-          <h2 class="text-base font-medium text-fg">Período</h2>
-          <div class="mt-3 flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="Día anterior"
-              title="Día anterior"
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted outline outline-1 -outline-offset-1 outline-line-weak hover:bg-surface-hover hover:text-fg focus-visible:outline-brand active:scale-[0.97]"
-              onclick={() => moverPeriodo(-1)}
-            >
-              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 7l-5 5 5 5" /></svg>
-            </button>
-            <input
-              type="date"
-              aria-label="Período"
-              value={fecha}
-              onchange={(e) => {
-                const v = (e.currentTarget as HTMLInputElement).value;
-                if (v) fecha = v;
-              }}
-              class="h-10 min-w-0 flex-1 rounded-lg bg-surface px-3 text-sm text-fg outline outline-1 -outline-offset-1 outline-line-weak hover:outline-line-strong focus:outline-brand"
-            />
-            <button
-              type="button"
-              aria-label="Día siguiente"
-              title="Día siguiente"
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted outline outline-1 -outline-offset-1 outline-line-weak hover:bg-surface-hover hover:text-fg focus-visible:outline-brand active:scale-[0.97]"
-              onclick={() => moverPeriodo(1)}
-            >
-              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7l5 5-5 5" /></svg>
-            </button>
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <h2 class="text-xs text-muted">Período</h2>
+              <h3 class="mt-0.5 text-lg font-medium text-fg">Semana {semana.numero}</h3>
+              <p data-testid="rango-semana" class="mt-0.5 text-xs text-muted">{semana.rango}</p>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                aria-label={modo === "semana" ? "Semana anterior" : "Día anterior"}
+                title={modo === "semana" ? "Semana anterior" : "Día anterior"}
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 text-muted hover:bg-surface-hover hover:text-fg focus-visible:outline-brand active:scale-[0.97]"
+                onclick={() => moverPeriodo(-1)}
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 7l-5 5 5 5" /></svg>
+              </button>
+              <button
+                type="button"
+                aria-label={modo === "semana" ? "Semana siguiente" : "Día siguiente"}
+                title={modo === "semana" ? "Semana siguiente" : "Día siguiente"}
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 text-muted hover:bg-surface-hover hover:text-fg focus-visible:outline-brand active:scale-[0.97]"
+                onclick={() => moverPeriodo(1)}
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7l5 5-5 5" /></svg>
+              </button>
+            </div>
           </div>
-          <p class="mt-2 text-xs text-muted">Los checks y el contador refieren al día del período.</p>
+
+          <div
+            class="mt-4 inline-flex h-8 w-fit rounded-lg bg-surface-hover"
+            role="group"
+            aria-label="Modo de período"
+          >
+            <button
+              type="button"
+              data-testid="modo-dia"
+              aria-pressed={modo === "dia"}
+              onclick={() => elegirModo("dia")}
+              class="h-full rounded-lg px-4 py-1.5 text-sm transition active:scale-[0.97] {modo === "dia"
+                ? 'bg-surface-active text-fg'
+                : 'text-muted hover:text-fg'}"
+            >Por día</button>
+            <button
+              type="button"
+              data-testid="modo-semana"
+              aria-pressed={modo === "semana"}
+              onclick={() => elegirModo("semana")}
+              class="h-full rounded-lg px-4 py-1.5 text-sm transition active:scale-[0.97] {modo === "semana"
+                ? 'bg-surface-active text-fg'
+                : 'text-muted hover:text-fg'}"
+            >Por semana</button>
+            <button
+              type="button"
+              data-testid="modo-mes"
+              disabled
+              title="Próximamente"
+              class="h-full cursor-not-allowed rounded-lg px-4 py-1.5 text-sm text-faint opacity-60"
+            >Por mes</button>
+          </div>
+
+          <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Días laborables">
+            {#each chipsSemana as d (d.iso)}
+              <button
+                type="button"
+                data-testid={`dia-chip-${d.iso}`}
+                data-dia-chip
+                data-date={d.iso}
+                aria-pressed={d.iso === fecha}
+                class="inline-flex h-6 items-center rounded-md px-2 text-xs font-medium outline outline-1 -outline-offset-1 transition active:scale-[0.97] {d.iso === fecha
+                  ? 'bg-surface-active text-fg outline-line'
+                  : 'bg-surface text-muted outline-line-weak hover:bg-surface-hover hover:text-fg'}"
+                onclick={() => irADia(d.iso)}
+              >{d.etiqueta}</button>
+            {/each}
+          </div>
         </div>
 
         <!-- Tareas por área -->
         <div>
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 class="text-base font-medium text-fg">Tareas por área</h2>
-            <span data-testid="global-tareas" class="text-xs text-muted">
-              <span class="text-lg font-medium text-fg">{totalHechas}/{totalTareas}</span> tareas
-            </span>
-          </div>
+          <h2 class="text-xs text-muted">Tareas por área</h2>
+          <p data-testid="global-tareas" class="mt-0.5 flex items-baseline gap-1.5">
+            <span class="text-2xl font-medium text-fg">{totalHechas}/{totalTareas}</span>
+            <span class="text-sm text-muted">tareas</span>
+          </p>
 
           <!-- Selector de áreas (chips con bullet + conteo) -->
           <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Selector de áreas">
@@ -466,7 +611,7 @@
               type="button"
               data-testid="area-chip-todas"
               aria-pressed={seleccionValida === null}
-              class="inline-flex h-8 items-center rounded-lg px-2.5 text-xs font-medium outline outline-1 -outline-offset-1 transition active:scale-[0.97] {seleccionValida === null
+              class="inline-flex h-6 items-center rounded-md px-2 text-xs font-medium outline outline-1 -outline-offset-1 transition active:scale-[0.97] {seleccionValida === null
                 ? 'bg-surface-active text-fg outline-line'
                 : 'bg-surface text-muted outline-line-weak hover:bg-surface-hover hover:text-fg'}"
               onclick={mostrarTodas}
@@ -477,7 +622,7 @@
                 data-testid={`area-chip-${a.id}`}
                 data-area-chip
                 aria-pressed={areaChipActiva(a.id)}
-                class="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium outline outline-1 -outline-offset-1 transition active:scale-[0.97] {areaChipActiva(a.id)
+                class="inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-xs font-medium outline outline-1 -outline-offset-1 transition active:scale-[0.97] {areaChipActiva(a.id)
                   ? 'bg-surface-active text-fg outline-line'
                   : 'bg-surface text-muted outline-line-weak hover:bg-surface-hover hover:text-fg'}"
                 onclick={() => alternarArea(a.id)}
@@ -493,7 +638,7 @@
           </div>
 
           <!-- Progreso por área: una barra fina por área, proporcional a d/n. -->
-          <div class="mt-3 flex gap-1" role="img" aria-label="Progreso por área">
+          <div class="mt-2 flex gap-1" role="img" aria-label="Progreso por área">
             {#each resumen as a (a.id)}
               <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-hover">
                 <div
@@ -508,9 +653,16 @@
 
       <!-- Acciones -->
       <div class="mt-5 flex flex-wrap items-center gap-3 border-t border-line-weak pt-4">
-        <span class="text-xs text-muted">
-          Encargado: <span class="font-medium text-fg">{usuario ?? "—"}</span>
-        </span>
+        <button
+          type="button"
+          disabled
+          title="Filtro por encargado: próximamente"
+          class="inline-flex h-6 cursor-not-allowed items-center gap-1.5 rounded-md bg-surface-hover px-2 text-xs text-muted"
+        >
+          <span>Encargado:</span>
+          <span class="font-medium text-fg">{usuario ?? "—"}</span>
+          <span aria-hidden="true">▾</span>
+        </button>
         <label class="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-fg hover:bg-surface-hover">
           <input type="checkbox" bind:checked={soloPendientes} class="h-4 w-4 accent-brand" />
           Solo pendientes

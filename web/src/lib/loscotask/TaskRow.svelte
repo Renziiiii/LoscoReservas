@@ -17,11 +17,16 @@
   }
   let { tarea, dias, periodo, check, obs, onCheck, onObs }: Props = $props();
 
-  const COLUMNAS =
-    "grid grid-cols-[minmax(0,1.6fr)_repeat(5,28px)_120px_minmax(150px,240px)] items-center gap-3";
+  const columnas = $derived(
+    `minmax(0,1.6fr) repeat(${dias.length},28px) 120px minmax(150px,240px)`,
+  );
 </script>
 
-<div data-testid={`task-${tarea.id}`} class="{COLUMNAS} min-h-11 px-4 py-2">
+<div
+  data-testid={`task-${tarea.id}`}
+  class="grid min-h-11 items-center gap-3 px-4 py-2"
+  style={`grid-template-columns: ${columnas}`}
+>
   <span class="line-clamp-2 text-sm text-fg">{tarea.nombre}</span>
 
   {#each dias as d (d.iso)}
