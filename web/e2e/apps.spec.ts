@@ -17,12 +17,17 @@ import { expect, test, type Page } from "@playwright/test";
  * tema.spec.ts / resumen-diario.spec.ts.
  */
 
-async function mockDashboardApi(page: Page) {
+async function mockDashboardApi(page: Page, username: string | null = null) {
   await page.route("**/api/estados*", (route) =>
     route.fulfill({ json: [{ estado: "pendiente", label: "Pendiente", color: "#94a3b8" }] }),
   );
   await page.route("**/api/reservas*", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/sectores*", (route) => route.fulfill({ json: [] }));
+  if (username !== null) {
+    await page.route("**/api/auth/me*", (route) =>
+      route.fulfill({ json: { username } }),
+    );
+  }
 }
 
 test.describe("barra de apps", () => {
@@ -50,6 +55,46 @@ test.describe("barra de apps", () => {
     await expect(apps.getByRole("button", { name: "Tareas" })).not.toHaveAttribute(
       "aria-current",
     );
+  });
+
+  test("S7/S10: el sidebar colapsa a iconos, muestra el usuario abajo y recuerda el estado", async ({ page }) => {
+    await mockDashboardApi(page, "cuqui");
+    await page.goto("/static/calendar/index.html");
+
+    const aside = page.locator("aside");
+
+    // S10: la sección de usuario, abajo del sidebar, muestra el username.
+    const user = page.getByTestId("sidebar-user");
+    await expect(user).toBeVisible();
+    await expect(user).toContainText("cuqui");
+    await expect(user).toContainText("c");
+
+    // S7: colapsar — el sidebar pasa a la barrita de iconos. El ancho
+    // anima 200ms: se espera el final de la transición antes de medir.
+    const anchoAbierto = (await aside.boundingBox())!.width;
+    await page.getByRole("button", { name: "Colapsar barra lateral" }).click();
+    await expect.poll(async () => (await aside.boundingBox())!.width).toBeLessThan(anchoAbierto / 2);
+    const anchoColapsado = (await aside.boundingBox())!.width;
+    await expect(aside.getByText("Losco", { exact: true })).toBeHidden();
+    await expect(aside.getByRole("button", { name: "Tareas" })).toBeVisible();
+    await expect(page.getByTestId("sidebar-user")).toBeVisible();
+
+    // S9: al recargar sigue colapsado (configuración persistente).
+    await page.reload();
+    await expect(page.locator("aside").getByRole("button", { name: "Tareas" })).toBeVisible();
+    const anchoTrasRecargar = (await page.locator("aside").boundingBox())!.width;
+    expect(anchoTrasRecargar).toBe(anchoColapsado);
+
+    // Y expandir restaura el ancho y los textos (fin de la transición).
+    await page.getByRole("button", { name: "Expandir barra lateral" }).click();
+    await expect.poll(async () => (await page.locator("aside").boundingBox())!.width).toBe(anchoAbierto);
+    await expect(page.locator("aside").getByText("Losco", { exact: true })).toBeVisible();
+  });
+
+  test("S10: sin sesión, la sección de usuario muestra el fallback", async ({ page }) => {
+    await mockDashboardApi(page);
+    await page.goto("/static/calendar/index.html");
+    await expect(page.getByTestId("sidebar-user")).toContainText("Sin sesión");
   });
 
   test("Tareas: estado vacío sin pestañas de reservas, y volver restaura", async ({ page }) => {

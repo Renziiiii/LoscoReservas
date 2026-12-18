@@ -94,6 +94,48 @@
     { id: "tareas", label: "Tareas" },
   ];
   let app = $state<App>("reservas");
+
+  // --- loscotask T2 (S7/S9): sidebar colapsable, con estado persistente ---
+
+  /** `true` = barrita de iconos (w-14), como el sidebar de Chatwoot. Se
+   * guarda en localStorage (S9): al recargar queda como lo dejó el usuario. */
+  let sidebarCollapsed = $state(false);
+  try {
+    sidebarCollapsed = localStorage.getItem("losco.sidebar") === "1";
+    const appGuardada = localStorage.getItem("losco.app");
+    if (appGuardada === "reservas" || appGuardada === "tareas") app = appGuardada;
+  } catch {
+    // localStorage puede no estar disponible (modo privado): queda abierta.
+  }
+  function alternarSidebar() {
+    sidebarCollapsed = !sidebarCollapsed;
+    try {
+      localStorage.setItem("losco.sidebar", sidebarCollapsed ? "1" : "0");
+    } catch {
+      // sin persistencia disponible: el toggle funciona igual
+    }
+  }
+  function recordarApp(nueva: App) {
+    app = nueva;
+    try {
+      localStorage.setItem("losco.app", nueva);
+    } catch {
+      // sin persistencia disponible
+    }
+  }
+
+  // --- loscotask T2 (S10): usuario de la sesión, para la sección de abajo ---
+
+  /** Username del JWT (cookie `losco_session`); null = sin sesión. */
+  let usuario = $state<string | null>(null);
+  onMount(async () => {
+    try {
+      const r = await fetch("/api/auth/me");
+      if (r.ok) usuario = ((await r.json()) as { username?: string }).username ?? null;
+    } catch {
+      // sin backend: la sección muestra el fallback
+    }
+  });
   /** Aforo configurable (S6): alimenta `N%` y `de M cap.` del panel.
    * 120 = fallback, igual que el seed del backend, si el fetch falla. */
   let aforo = $state(120);
@@ -450,30 +492,62 @@ los bordes, esquinas rectas. -->
 acá; los botones del sidebar identifican cada app — el header de
 reservas no repite el nombre (L2). Filas h-8 con seleccionado
 bg-surface-active (el patrón de nav de Chatwoot). -->
-<aside class="flex w-56 shrink-0 flex-col border-r border-line bg-surface">
-  <div class="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
-    <img class="block h-8 w-8 rounded-md" src="/static/LoscoLogo.jpg" alt="Losco">
-    <span class="text-base font-medium text-fg">Losco</span>
+<aside
+  class="flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 {sidebarCollapsed ? 'w-14' : 'w-56'}"
+>
+  <!-- T2 (S7): fila de marca con el toggle del sidebar, estilo Chatwoot:
+  icon-only con aria-label SIEMPRE; colapsado queda sólo el botón. -->
+  <div class="flex items-center border-b border-line {sidebarCollapsed ? 'justify-center py-3.5' : 'gap-2.5 px-4 py-3.5'}">
+    {#if !sidebarCollapsed}
+      <img class="block h-8 w-8 rounded-md" src="/static/LoscoLogo.jpg" alt="Losco">
+      <span class="text-base font-medium text-fg">Losco</span>
+    {/if}
+    <button
+      type="button"
+      class="{sidebarCollapsed ? '' : 'ml-auto'} flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-hover hover:text-fg"
+      aria-label={sidebarCollapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
+      aria-expanded={!sidebarCollapsed}
+      onclick={alternarSidebar}
+    >
+      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        {#if sidebarCollapsed}<path d="M11 7l5 5-5 5"/>{:else}<path d="M13 7l-5 5 5 5"/>{/if}
+      </svg>
+    </button>
   </div>
   <nav class="flex flex-col gap-0.5 p-2" aria-label="Apps">
     {#each APPS as a (a.id)}
       <button
         type="button"
+        title={a.label}
         aria-current={app === a.id ? "page" : undefined}
-        class="flex h-8 items-center gap-2 rounded-lg px-2 text-sm {app === a.id
+        class="flex h-8 items-center gap-2 rounded-lg text-sm {sidebarCollapsed ? 'w-8 justify-center px-0' : 'px-2'} {app === a.id
           ? 'bg-surface-active font-medium text-fg'
           : 'text-muted hover:bg-surface-hover hover:text-fg'}"
-        onclick={() => (app = a.id)}
+        onclick={() => recordarApp(a.id)}
       >
         {#if a.id === "reservas"}
           <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v2.25M17 3v2.25M3.75 9h16.5M5.25 5.25h13.5a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-12a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
         {:else}
           <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.25H6.75A1.5 1.5 0 0 0 5.25 6.75v12a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-2.25M12 3.75h6a1.5 1.5 0 0 1 1.5 1.5v6M9.75 10.5l7.5-7.5m0 0v4.5m-4.5-4.5h4.5"/></svg>
         {/if}
-        {a.label}
+        {#if !sidebarCollapsed}{a.label}{/if}
       </button>
     {/each}
   </nav>
+  <!-- T2 (S10): sección de usuario al pie del sidebar, inspirada en
+  Chatwoot: avatar con la inicial + username; colapsado queda el avatar. -->
+  <div
+    data-testid="sidebar-user"
+    class="mt-auto flex items-center gap-2.5 border-t border-line {sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-3'}"
+  >
+    <span
+      class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-medium text-brand-text"
+      aria-hidden="true"
+    >{usuario ? usuario.charAt(0) : "?"}</span>
+    {#if !sidebarCollapsed}
+      <span class="truncate text-sm font-medium text-fg">{usuario ?? "Sin sesión"}</span>
+    {/if}
+  </div>
 </aside>
 
 <div class="flex min-w-0 flex-1 flex-col">
