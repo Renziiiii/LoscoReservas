@@ -725,6 +725,15 @@
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="h-3.5 w-3.5"><path d="M15 19l-7-7 7-7" /></svg>
               </button>
+              <!-- L11: entre las flechas, «Hoy» salta al día de la fecha. -->
+              <button
+                type="button"
+                data-testid="boton-hoy"
+                aria-label="Ir a hoy"
+                title="Ir a hoy"
+                class="rounded border border-line px-2 py-0.5 text-xs text-muted hover:bg-surface-hover"
+                onclick={() => (fecha = hoyISO())}
+              >Hoy</button>
               <button
                 type="button"
                 aria-label={modo === "semana" ? "Semana siguiente" : "Día siguiente"}

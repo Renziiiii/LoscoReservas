@@ -501,6 +501,17 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(labels).toHaveAttribute("title", HOY);
   });
 
+  test("L11: el botón Hoy vuelve al período de la fecha actual", async ({ page }) => {
+    await openTareas(page);
+
+    await page.getByRole("button", { name: "Semana anterior" }).click();
+    await expect(page.getByRole("heading", { name: "Semana 50" })).toBeVisible();
+
+    await page.getByTestId("boton-hoy").click();
+    await expect(page.getByRole("heading", { name: "Semana 51" })).toBeVisible();
+    await expect(page.getByTestId("rango-semana")).toHaveText("14/12 – 20/12 · Diciembre");
+  });
+
   test("S9: las observaciones se persisten por usuario tras recargar", async ({ page }) => {
     await openTareas(page);
 
