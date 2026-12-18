@@ -491,8 +491,13 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await page.getByRole("button", { name: "Día anterior" }).click();
     await expect(labels).toHaveAttribute("title", "2026-12-17");
 
-    // En día, el chip elige la fecha directa.
+    // El chip de día elige la fecha directa, pero los chips SÓLO existen
+    // en Por semana (L7): se vuelve a Por semana y desde ahí salta.
+    await page.getByTestId("modo-semana").click();
+    await expect(labels).toHaveCount(5);
     await page.locator(`[data-dia-chip][data-date="${HOY}"]`).click();
+    await expect(page.getByTestId("modo-dia")).toHaveAttribute("aria-pressed", "true");
+    await expect(labels).toHaveText("Vie");
     await expect(labels).toHaveAttribute("title", HOY);
   });
 

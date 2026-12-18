@@ -520,11 +520,13 @@
 
 <div class="min-h-full bg-background p-5">
   <div class="mx-auto w-full max-w-[1440px] space-y-5">
-    <!-- Panel de control: Período + Tareas por área, y acciones. -->
-    <section class="rounded-xl border border-line-weak bg-surface p-6">
-      <div class="grid gap-6 md:grid-cols-2">
+    <!-- Panel de control: Período + Tareas por área, y acciones.
+    L7: fiel a ResumenDiario (línea 294) — borde exterior a 90° y los
+    cuadrantes separados por línea (divide-y / md:divide-x). -->
+    <section class="border border-line bg-surface">
+      <div class="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
         <!-- Período -->
-        <div>
+        <div class="p-6">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <h2 class="text-xs text-muted">Período</h2>
@@ -559,7 +561,7 @@
           "Total reservas" (mismo segmented control: contenedor, bordes,
           tamaño y estado activo con tinte brand). -->
           <div
-            class="losco-strip mt-4 inline-flex w-fit items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
+            class="losco-strip mt-4 inline-flex w-fit items-center gap-0.5 rounded-none border border-line bg-surface-hover p-0.5"
             role="group"
             aria-label="Modo de período"
           >
@@ -568,7 +570,7 @@
               data-testid="modo-dia"
               aria-pressed={modo === "dia"}
               onclick={() => elegirModo("dia")}
-              class="rounded border px-2 py-1 text-[10px] font-bold {modo === "dia"
+              class="rounded-none border px-2 py-1 text-[10px] font-bold {modo === "dia"
                 ? 'border-brand/35 bg-brand/10 text-brand-text'
                 : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
             >Por día</button>
@@ -577,7 +579,7 @@
               data-testid="modo-semana"
               aria-pressed={modo === "semana"}
               onclick={() => elegirModo("semana")}
-              class="rounded border px-2 py-1 text-[10px] font-bold {modo === "semana"
+              class="rounded-none border px-2 py-1 text-[10px] font-bold {modo === "semana"
                 ? 'border-brand/35 bg-brand/10 text-brand-text'
                 : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
             >Por semana</button>
@@ -586,35 +588,38 @@
               data-testid="modo-mes"
               disabled
               title="Próximamente"
-              class="cursor-not-allowed rounded border border-transparent px-2 py-1 text-[10px] font-bold text-faint opacity-60"
+              class="cursor-not-allowed rounded-none border border-transparent px-2 py-1 text-[10px] font-bold text-faint opacity-60"
             >Por mes</button>
           </div>
 
-          <!-- S17: chips de días con la estética del panel de Reservas:
-          bordes rectos (90°) y línea divisoria entre opciones. -->
-          <div
-            class="mt-3 inline-flex w-fit flex-wrap divide-x divide-line overflow-hidden rounded-none border border-line bg-surface-hover"
-            role="group"
-            aria-label="Días laborables"
-          >
-            {#each chipsSemana as d (d.iso)}
-              <button
-                type="button"
-                data-testid={`dia-chip-${d.iso}`}
-                data-dia-chip
-                data-date={d.iso}
-                aria-pressed={d.iso === fecha}
-                class="inline-flex h-6 items-center rounded-none border px-2 text-[10px] font-medium {d.iso === fecha
-                  ? 'border-brand/35 bg-brand/10 font-bold text-brand-text'
-                  : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
-                onclick={() => irADia(d.iso)}
-              >{d.etiqueta}</button>
-            {/each}
-          </div>
+          <!-- L7 (S15-imagen): los chips de días van DEBAJO del selector
+          de modo y SÓLO se ven en Por semana. Bordes rectos (90°), la
+          división entre opciones la da divide-x (sin borde por botón). -->
+          {#if modo === "semana"}
+            <div
+              class="mt-3 inline-flex w-fit divide-x divide-line border border-line bg-surface-hover"
+              role="group"
+              aria-label="Días laborables"
+            >
+              {#each chipsSemana as d (d.iso)}
+                <button
+                  type="button"
+                  data-testid={`dia-chip-${d.iso}`}
+                  data-dia-chip
+                  data-date={d.iso}
+                  aria-pressed={d.iso === fecha}
+                  class="inline-flex h-6 items-center rounded-none px-2 text-[10px] font-medium {d.iso === fecha
+                    ? 'bg-brand/10 font-bold text-brand-text'
+                    : 'text-muted hover:bg-surface-active hover:text-fg'}"
+                  onclick={() => irADia(d.iso)}
+                >{d.etiqueta}</button>
+              {/each}
+            </div>
+          {/if}
         </div>
 
         <!-- Tareas por área -->
-        <div>
+        <div class="p-6">
           <h2 class="text-xs text-muted">Tareas por área</h2>
           <p data-testid="global-tareas" class="mt-0.5 flex items-baseline gap-1.5">
             <span class="text-2xl font-medium text-fg">{totalHechas}/{totalTareas}</span>
@@ -633,9 +638,9 @@
               type="button"
               data-testid="area-chip-todas"
               aria-pressed={seleccionValida === null}
-              class="inline-flex h-6 items-center rounded-none border px-2 text-[10px] font-bold {seleccionValida === null
-                ? 'border-brand/35 bg-brand/10 text-brand-text'
-                : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
+              class="inline-flex h-6 items-center rounded-none px-2 text-[10px] font-bold {seleccionValida === null
+                ? 'bg-brand/10 text-brand-text'
+                : 'text-muted hover:bg-surface-active hover:text-fg'}"
               onclick={mostrarTodas}
             >Todas</button>
             {#each resumen as a (a.id)}
@@ -644,9 +649,9 @@
                 data-testid={`area-chip-${a.id}`}
                 data-area-chip
                 aria-pressed={areaChipActiva(a.id)}
-                class="inline-flex h-6 items-center gap-1.5 rounded-none border px-2 text-[10px] font-medium {areaChipActiva(a.id)
-                  ? 'border-brand/35 bg-brand/10 text-brand-text'
-                  : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
+                class="inline-flex h-6 items-center gap-1.5 rounded-none px-2 text-[10px] font-medium {areaChipActiva(a.id)
+                  ? 'bg-brand/10 font-bold text-brand-text'
+                  : 'text-muted hover:bg-surface-active hover:text-fg'}"
                 onclick={() => alternarArea(a.id)}
               >
                 <span
@@ -681,19 +686,20 @@
         </div>
       </div>
 
-      <!-- Acciones -->
-      <div class="mt-5 flex flex-wrap items-center gap-3 border-t border-line-weak pt-4">
+      <!-- Acciones (la línea superior ya viene de divide/borde del
+      panel; padding de panel como los cuadrantes) -->
+      <div class="flex flex-wrap items-center gap-3 border-t border-line px-6 py-4">
         <button
           type="button"
           disabled
           title="Filtro por encargado: próximamente"
-          class="inline-flex h-6 cursor-not-allowed items-center gap-1.5 rounded-md bg-surface-hover px-2 text-xs text-muted"
+          class="inline-flex h-6 cursor-not-allowed items-center gap-1.5 rounded-none bg-surface-hover px-2 text-xs text-muted"
         >
           <span>Encargado:</span>
           <span class="font-medium text-fg">{usuario ?? "—"}</span>
           <span aria-hidden="true">▾</span>
         </button>
-        <label class="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-fg hover:bg-surface-hover">
+        <label class="inline-flex h-8 cursor-pointer items-center gap-2 rounded-none px-2 text-sm text-fg hover:bg-surface-hover">
           <input type="checkbox" bind:checked={soloPendientes} class="h-4 w-4 accent-brand" />
           Solo pendientes
         </label>
@@ -704,7 +710,7 @@
           onclick={() => {
             if (isAdmin) editando = true;
           }}
-          class="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium outline outline-1 -outline-offset-1 active:scale-[0.97] {isAdmin
+          class="inline-flex h-8 items-center gap-1.5 rounded-none px-3 text-sm font-medium outline outline-1 -outline-offset-1 active:scale-[0.97] {isAdmin
             ? 'cursor-pointer text-brand-text outline-line-weak hover:bg-surface-hover'
             : 'cursor-not-allowed text-faint opacity-60 outline-line-weak'}"
         >✎ Editar listado</button>
