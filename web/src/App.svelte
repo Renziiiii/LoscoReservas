@@ -150,10 +150,6 @@
     window.addEventListener("pointermove", mover);
     window.addEventListener("pointerup", soltar);
   }
-  function alternarSidebar() {
-    sidebarCollapsed = !sidebarCollapsed;
-    persistirSidebar();
-  }
   function recordarApp(nueva: App) {
     app = nueva;
     try {
@@ -541,24 +537,13 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
   class="relative flex shrink-0 flex-col border-r border-line bg-surface {arrastrando ? '' : 'transition-[width] duration-200'}"
   style="width: {sidebarCollapsed ? SIDEBAR_RAIL : sidebarAncho}px"
 >
-  <!-- T2 (S7): fila de marca con el toggle del sidebar, estilo Chatwoot:
-  icon-only con aria-label SIEMPRE; colapsado queda sólo el botón. -->
+  <!-- T2 (S7): fila de marca, estilo Chatwoot. S15.1: sin flechita de
+  colapso — la manija de arrastre del borde es el único mecanismo. -->
   <div class="flex items-center border-b border-line {sidebarCollapsed ? 'justify-center py-3.5' : 'gap-2.5 px-4 py-3.5'}">
     {#if !sidebarCollapsed}
       <img class="block h-8 w-8 rounded-md" src="/static/LoscoLogo.jpg" alt="Losco">
       <span class="text-base font-medium text-fg">Losco</span>
     {/if}
-    <button
-      type="button"
-      class="{sidebarCollapsed ? '' : 'ml-auto'} flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface-hover hover:text-fg"
-      aria-label={sidebarCollapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
-      aria-expanded={!sidebarCollapsed}
-      onclick={alternarSidebar}
-    >
-      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        {#if sidebarCollapsed}<path d="M11 7l5 5-5 5"/>{:else}<path d="M13 7l-5 5 5 5"/>{/if}
-      </svg>
-    </button>
   </div>
   <nav class="flex flex-col gap-0.5 p-2" aria-label="Apps">
     {#each APPS as a (a.id)}
@@ -643,11 +628,6 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
       >{v.label}</button>
     {/each}
   </nav>
-  {:else}
-  <!-- loscotask T1 (L2/L3): sólo el panel de tareas lleva su nombre en
-  el header, sin prefijo («Tareas»); reservas no lo repite porque el
-  sidebar ya lo identifica. -->
-  <span class="text-base font-medium text-fg">Tareas</span>
   {/if}
 </header>
 

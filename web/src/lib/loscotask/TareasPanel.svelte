@@ -440,15 +440,20 @@
       hechas: a.tareas.filter((t) => estaHecha(t, fecha)).length,
     })),
   );
-  let totalHechas = $derived.by(() => {
-    let n = 0;
-    for (const area of areasOrdenadas) {
-      for (const t of area.tareas) {
+  let resumenPeriodo = $derived.by(() =>
+    areasOrdenadas.map((a) => {
+      let hechas = 0;
+      for (const t of a.tareas) {
         for (const d of dias) {
-          if (estaHecha(t, d.iso)) n++;
+          if (estaHecha(t, d.iso)) hechas++;
         }
       }
-    }
+      return { id: a.id, color: a.color, hechas };
+    }),
+  );
+  let totalHechas = $derived.by(() => {
+    let n = 0;
+    for (const area of resumenPeriodo) n += area.hechas;
     return n;
   });
   let totalTareas = $derived(
@@ -526,30 +531,35 @@
               <h3 class="mt-0.5 text-lg font-medium text-fg">Semana {semana.numero}</h3>
               <p data-testid="rango-semana" class="mt-0.5 text-xs text-muted">{semana.rango}</p>
             </div>
+            <!-- S21.1: flechas ‹ › con el botón bordeado de ResumenDiario
+            (mismo estilo en Por día y Por semana). -->
             <div class="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 aria-label={modo === "semana" ? "Semana anterior" : "Día anterior"}
                 title={modo === "semana" ? "Semana anterior" : "Día anterior"}
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 text-muted hover:bg-surface-hover hover:text-fg focus-visible:outline-brand active:scale-[0.97]"
+                class="rounded border border-line px-2 py-0.5 text-xs text-muted hover:bg-surface-hover"
                 onclick={() => moverPeriodo(-1)}
               >
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 7l-5 5 5 5" /></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="h-3.5 w-3.5"><path d="M15 19l-7-7 7-7" /></svg>
               </button>
               <button
                 type="button"
                 aria-label={modo === "semana" ? "Semana siguiente" : "Día siguiente"}
                 title={modo === "semana" ? "Semana siguiente" : "Día siguiente"}
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 text-muted hover:bg-surface-hover hover:text-fg focus-visible:outline-brand active:scale-[0.97]"
+                class="rounded border border-line px-2 py-0.5 text-xs text-muted hover:bg-surface-hover"
                 onclick={() => moverPeriodo(1)}
               >
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7l5 5-5 5" /></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="h-3.5 w-3.5"><path d="M9 5l7 7-7 7" /></svg>
               </button>
             </div>
           </div>
 
+          <!-- S18: selector de modo — patrón copiado de ResumenDiario
+          "Total reservas" (mismo segmented control: contenedor, bordes,
+          tamaño y estado activo con tinte brand). -->
           <div
-            class="mt-4 inline-flex h-8 w-fit rounded-lg bg-surface-hover"
+            class="losco-strip mt-4 inline-flex w-fit items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
             role="group"
             aria-label="Modo de período"
           >
@@ -558,29 +568,35 @@
               data-testid="modo-dia"
               aria-pressed={modo === "dia"}
               onclick={() => elegirModo("dia")}
-              class="h-full rounded-lg px-4 py-1.5 text-sm transition active:scale-[0.97] {modo === "dia"
-                ? 'bg-surface-active text-fg'
-                : 'text-muted hover:text-fg'}"
+              class="rounded border px-2 py-1 text-[10px] font-bold {modo === "dia"
+                ? 'border-brand/35 bg-brand/10 text-brand-text'
+                : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
             >Por día</button>
             <button
               type="button"
               data-testid="modo-semana"
               aria-pressed={modo === "semana"}
               onclick={() => elegirModo("semana")}
-              class="h-full rounded-lg px-4 py-1.5 text-sm transition active:scale-[0.97] {modo === "semana"
-                ? 'bg-surface-active text-fg'
-                : 'text-muted hover:text-fg'}"
+              class="rounded border px-2 py-1 text-[10px] font-bold {modo === "semana"
+                ? 'border-brand/35 bg-brand/10 text-brand-text'
+                : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
             >Por semana</button>
             <button
               type="button"
               data-testid="modo-mes"
               disabled
               title="Próximamente"
-              class="h-full cursor-not-allowed rounded-lg px-4 py-1.5 text-sm text-faint opacity-60"
+              class="cursor-not-allowed rounded border border-transparent px-2 py-1 text-[10px] font-bold text-faint opacity-60"
             >Por mes</button>
           </div>
 
-          <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Días laborables">
+          <!-- S17: chips de días con la estética del panel de Reservas:
+          bordes rectos (90°) y línea divisoria entre opciones. -->
+          <div
+            class="mt-3 inline-flex w-fit flex-wrap divide-x divide-line overflow-hidden rounded-none border border-line bg-surface-hover"
+            role="group"
+            aria-label="Días laborables"
+          >
             {#each chipsSemana as d (d.iso)}
               <button
                 type="button"
@@ -588,9 +604,9 @@
                 data-dia-chip
                 data-date={d.iso}
                 aria-pressed={d.iso === fecha}
-                class="inline-flex h-6 items-center rounded-md px-2 text-xs font-medium outline outline-1 -outline-offset-1 transition active:scale-[0.97] {d.iso === fecha
-                  ? 'bg-surface-active text-fg outline-line'
-                  : 'bg-surface text-muted outline-line-weak hover:bg-surface-hover hover:text-fg'}"
+                class="inline-flex h-6 items-center rounded-none border px-2 text-[10px] font-medium {d.iso === fecha
+                  ? 'border-brand/35 bg-brand/10 font-bold text-brand-text'
+                  : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
                 onclick={() => irADia(d.iso)}
               >{d.etiqueta}</button>
             {/each}
@@ -605,15 +621,21 @@
             <span class="text-sm text-muted">tareas</span>
           </p>
 
-          <!-- Selector de áreas (chips con bullet + conteo) -->
-          <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Selector de áreas">
+          <!-- S19: selector de áreas (chips con bullet + conteo) con el
+          mismo componente que Reservas — bordes rectos, divisor entre
+          chips y activo con tinte brand. -->
+          <div
+            class="mt-3 inline-flex w-fit flex-wrap divide-x divide-line overflow-hidden rounded-none border border-line bg-surface-hover"
+            role="group"
+            aria-label="Selector de áreas"
+          >
             <button
               type="button"
               data-testid="area-chip-todas"
               aria-pressed={seleccionValida === null}
-              class="inline-flex h-6 items-center rounded-md px-2 text-xs font-medium outline outline-1 -outline-offset-1 transition active:scale-[0.97] {seleccionValida === null
-                ? 'bg-surface-active text-fg outline-line'
-                : 'bg-surface text-muted outline-line-weak hover:bg-surface-hover hover:text-fg'}"
+              class="inline-flex h-6 items-center rounded-none border px-2 text-[10px] font-bold {seleccionValida === null
+                ? 'border-brand/35 bg-brand/10 text-brand-text'
+                : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
               onclick={mostrarTodas}
             >Todas</button>
             {#each resumen as a (a.id)}
@@ -622,9 +644,9 @@
                 data-testid={`area-chip-${a.id}`}
                 data-area-chip
                 aria-pressed={areaChipActiva(a.id)}
-                class="inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-xs font-medium outline outline-1 -outline-offset-1 transition active:scale-[0.97] {areaChipActiva(a.id)
-                  ? 'bg-surface-active text-fg outline-line'
-                  : 'bg-surface text-muted outline-line-weak hover:bg-surface-hover hover:text-fg'}"
+                class="inline-flex h-6 items-center gap-1.5 rounded-none border px-2 text-[10px] font-medium {areaChipActiva(a.id)
+                  ? 'border-brand/35 bg-brand/10 text-brand-text'
+                  : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
                 onclick={() => alternarArea(a.id)}
               >
                 <span
@@ -637,15 +659,23 @@
             {/each}
           </div>
 
-          <!-- Progreso por área: una barra fina por área, proporcional a d/n. -->
-          <div class="mt-2 flex gap-1" role="img" aria-label="Progreso por área">
-            {#each resumen as a (a.id)}
-              <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-hover">
+          <!-- S20: una sola barra continua de 6px — pista completa con los
+          segmentos de avance por área contiguos, sin huecos ni radios. -->
+          <div
+            class="mt-2 flex h-1.5 w-full overflow-hidden bg-surface-active"
+            role="img"
+            aria-label="Progreso por área"
+            data-testid="progress-bar"
+          >
+            {#each resumenPeriodo as a (a.id)}
+              {#if a.hechas > 0}
                 <div
-                  class="h-full rounded-full"
-                  style={`width: ${a.tareas.length > 0 ? (a.hechas / a.tareas.length) * 100 : 0}%; background: ${a.color}`}
+                  data-testid={`progress-seg-${a.id}`}
+                  data-progress-segment
+                  class="h-full shrink-0"
+                  style={`width: ${totalTareas > 0 ? (a.hechas / totalTareas) * 100 : 0}%; background: ${a.color}`}
                 ></div>
-              </div>
+              {/if}
             {/each}
           </div>
         </div>

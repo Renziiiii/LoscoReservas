@@ -17,6 +17,17 @@ import { expect, test, type Page } from "@playwright/test";
  * tema.spec.ts / resumen-diario.spec.ts.
  */
 
+async function arrastrarSeparador(page: Page, deltaX: number) {
+  const manija = page.getByRole("separator", { name: "Redimensionar barra lateral" });
+  const caja = (await manija.boundingBox())!;
+  const y = caja.y + caja.height / 2;
+  const x = caja.x + caja.width / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + deltaX, y, { steps: 5 });
+  await page.mouse.up();
+}
+
 async function mockDashboardApi(page: Page, username: string | null = null) {
   await page.route("**/api/estados*", (route) =>
     route.fulfill({ json: [{ estado: "pendiente", label: "Pendiente", color: "#94a3b8" }] }),
@@ -69,10 +80,17 @@ test.describe("barra de apps", () => {
     await expect(user).toContainText("cuqui");
     await expect(user).toContainText("c");
 
-    // S7: colapsar — el sidebar pasa a la barrita de iconos. El ancho
-    // anima 200ms: se espera el final de la transición antes de medir.
+    // S15.1: ya no existe botón de chevron para colapsar/expandir — el
+    // drag del separador es el único mecanismo.
+    await expect(page.getByRole("button", { name: "Colapsar barra lateral" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Expandir barra lateral" })).toHaveCount(0);
+    await expect(
+      page.locator('[aria-label="Colapsar barra lateral"], [aria-label="Expandir barra lateral"]'),
+    ).toHaveCount(0);
+
+    // S7: arrastrar el separador hacia adentro colapsa a la barrita de iconos.
     const anchoAbierto = (await aside.boundingBox())!.width;
-    await page.getByRole("button", { name: "Colapsar barra lateral" }).click();
+    await arrastrarSeparador(page, -180);
     await expect.poll(async () => (await aside.boundingBox())!.width).toBeLessThan(anchoAbierto / 2);
     const anchoColapsado = (await aside.boundingBox())!.width;
     await expect(aside.getByText("Losco", { exact: true })).toBeHidden();
@@ -87,10 +105,12 @@ test.describe("barra de apps", () => {
     const anchoTrasRecargar = Math.round((await page.locator("aside").boundingBox())!.width);
     expect(anchoTrasRecargar).toBe(Math.round(anchoColapsado));
 
-    // Y expandir restaura el ancho y los textos (fin de la transición).
-    await page.getByRole("button", { name: "Expandir barra lateral" }).click();
+    // S7/S15.1: arrastrar el separador hacia afuera, pasado el umbral,
+    // expande de nuevo y muestra los textos (no hay botón expandir).
+    await arrastrarSeparador(page, anchoAbierto - 56);
     await expect.poll(async () => (await page.locator("aside").boundingBox())!.width).toBe(anchoAbierto);
     await expect(page.locator("aside").getByText("Losco", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expandir barra lateral" })).toHaveCount(0);
   });
 
   test("S10: sin sesión, la sección de usuario muestra el fallback", async ({ page }) => {
@@ -146,9 +166,9 @@ test.describe("barra de apps", () => {
 
     await page.getByRole("button", { name: "Tareas" }).click();
 
-    // S2/T3: el panel de Tareas ya no es un estado vacío — muestra el
-    // cuadrante "Tareas por área" con los chips de las 5 áreas.
-    await expect(page.getByRole("banner")).toContainText("Tareas");
+    // S2/T3/S21.2: el header de Tareas ya no repite el título «Tareas»
+    // (el sidebar identifica la app); el contenido del panel es lo visible.
+    await expect(page.getByRole("banner")).not.toContainText("Tareas");
     await expect(page.getByRole("heading", { name: "Tareas por área" })).toBeVisible();
     await expect(page.locator("[data-area-chip]")).toHaveCount(5);
     await expect(page.getByRole("tab")).toHaveCount(0);

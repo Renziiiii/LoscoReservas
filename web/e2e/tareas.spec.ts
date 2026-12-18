@@ -812,12 +812,48 @@ test.describe("LoscoTask — panel de Tareas", () => {
     expect(await chipsDia.allTextContents()).toEqual(["Mié", "Jue", "Vie", "Sáb", "Dom"]);
     const chipHoy = page.locator(`[data-dia-chip][data-date="${HOY}"]`);
     await expect(chipHoy).toHaveAttribute("aria-pressed", "true");
-    await expect(chipHoy).toHaveClass(/bg-surface-active/);
+    await expect(chipHoy).toHaveClass(/bg-brand\/10/);
+
+    // S17/S18/S19: controles con el estilo del panel de Reservas —
+    // bordes rectos y filas con divisor (divide-x), activo con tinte brand.
+    await expect(btnSemana).toHaveClass(/border-brand\/35/);
+    await expect(btnSemana).toHaveClass(/bg-brand\/10/);
+    await expect(page.locator('[aria-label="Días laborables"]')).toHaveClass(/divide-x/);
+    await expect(page.locator('[aria-label="Selector de áreas"]')).toHaveClass(/divide-x/);
+    expect(await chipHoy.evaluate((el) => getComputedStyle(el).borderRadius)).toBe("0px");
+    expect(await chip(page, "1").evaluate((el) => getComputedStyle(el).borderRadius)).toBe("0px");
+
+    // S21.1: flechas ‹ › con el mismo botón bordeado que Reservas.
+    const semanaSiguiente = page.getByRole("button", { name: "Semana siguiente" });
+    await expect(semanaSiguiente).toHaveClass(/border/);
+    await expect(semanaSiguiente).toHaveClass(/border-line/);
+    await expect(semanaSiguiente).toHaveClass(/px-2/);
+    await expect(semanaSiguiente.locator("svg")).toHaveClass(/h-3\.5/);
 
     // Contador grande: 12 checks / (42 tareas × 5 días) en Por semana.
     await expect(page.getByTestId("global-tareas")).toContainText("12/210 tareas");
-    // Barra segmentada debajo de los chips.
-    await expect(page.locator('[role="img"][aria-label="Progreso por área"]')).toBeVisible();
+    // S20: barra continua de una sola pista (6px) con segmentos contiguos
+    // por área, sin huecos ni extremos redondeados; ancho total = 12/210.
+    const barra = page.getByTestId("progress-bar");
+    await expect(barra).toBeVisible();
+    await expect(page.locator('[role="img"][aria-label="Progreso por área"]')).toHaveCount(1);
+    expect(await barra.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(6);
+    const geo = await barra.evaluate((el) => {
+      const pista = el.getBoundingClientRect();
+      const segs = Array.from(el.querySelectorAll("[data-progress-segment]")).map((s) => {
+        const r = s.getBoundingClientRect();
+        return { left: r.left, right: r.right, width: r.width, radius: getComputedStyle(s).borderRadius };
+      });
+      return { ancho: pista.width, segs, radius: getComputedStyle(el).borderRadius };
+    });
+    expect(geo.radius).toBe("0px");
+    expect(geo.segs.length).toBeGreaterThan(0);
+    for (let i = 0; i < geo.segs.length; i++) {
+      expect(geo.segs[i].radius).toBe("0px");
+      if (i > 0) expect(Math.abs(geo.segs[i].left - geo.segs[i - 1].right)).toBeLessThan(1);
+    }
+    const anchoHecho = geo.segs.reduce((acc, s) => acc + s.width, 0);
+    expect(anchoHecho / geo.ancho).toBeCloseTo(12 / 210, 2);
     // Chip de Encargado con affordance deshabilitada.
     const encargado = page.getByTitle("Filtro por encargado: próximamente");
     await expect(encargado).toContainText("Encargado:");
