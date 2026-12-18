@@ -121,6 +121,7 @@ def _serialize(reserva: Reserva) -> dict:
         # T7 (sector-ubicacion): seña en pesos y motivo/etiqueta rápida
         # (S8–S10) — NULL → None, mismo criterio que los slugs de arriba.
         "sena_abonada": reserva.sena_abonada,
+        "total_acordado": reserva.total_acordado,
         "motivo": reserva.motivo,
         "detalles": reserva.detalles,
         "enviar_recordatorio": reserva.enviar_recordatorio,

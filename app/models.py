@@ -128,6 +128,9 @@ class Reserva(Base):
     # el POST de las superficies legacy sigue dando 201 (S12). `detalles`
     # sigue siendo el único campo de notas operativas (S11, no se duplica).
     sena_abonada: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Total acordado de la reserva en pesos enteros (opcional, NULL = sin
+    # total): lo mismo que `sena_abonada` — nullable, migración idempotente.
+    total_acordado: Mapped[int | None] = mapped_column(Integer, nullable=True)
     motivo: Mapped[str | None] = mapped_column(String(60), nullable=True)
     detalles: Mapped[str | None] = mapped_column(Text, nullable=True)
     enviar_recordatorio: Mapped[bool] = mapped_column(Boolean, default=True)

@@ -46,6 +46,9 @@ class ReservaBase(BaseModel):
     # rápida (máx 60, vacío → None). Both optional: a legacy POST without
     # them stays 201 (S12). `detalles` remains the single notes field (S11).
     sena_abonada: int | None = Field(default=None, ge=0)
+    # Total acordado en pesos enteros (opcional, >= 0): junto a la seña,
+    # mismos criterios. Un POST sin él sigue dando 201.
+    total_acordado: int | None = Field(default=None, ge=0)
     motivo: str | None = Field(default=None, max_length=60)
     detalles: str | None = Field(default=None, max_length=2000)
     enviar_recordatorio: bool = True
@@ -104,6 +107,7 @@ class ReservaUpdate(BaseModel):
     sector: str | None = Field(default=None, max_length=60)
     ubicacion: str | None = Field(default=None, max_length=60)
     sena_abonada: int | None = Field(default=None, ge=0)
+    total_acordado: int | None = Field(default=None, ge=0)
     motivo: str | None = Field(default=None, max_length=60)
     detalles: str | None = Field(default=None, max_length=2000)
     enviar_recordatorio: bool | None = None

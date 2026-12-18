@@ -34,6 +34,7 @@ _COLUMNAS_RESERVA: dict[str, str] = {
     "ubicacion": "VARCHAR(60)",
     "sena_abonada": "INTEGER",
     "motivo": "VARCHAR(60)",
+    "total_acordado": "INTEGER",
 }
 
 

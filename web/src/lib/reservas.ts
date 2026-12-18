@@ -31,6 +31,8 @@ export interface Reserva {
   /** S8/S9/S10 (sector-ubicacion): seña en pesos enteros y motivo corto.
    * NULL = sin seña / sin motivo. Los agrega el backend de T7. */
   sena_abonada?: number | null;
+  /** Total acordado en pesos (opcional, NULL = sin total). */
+  total_acordado?: number | null;
   motivo?: string | null;
   enviar_recordatorio?: boolean;
   planta?: Planta;
