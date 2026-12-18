@@ -10,10 +10,14 @@
    * colapsos y observaciones siguen por usuario en localStorage.
    */
   import { onMount, untrack } from "svelte";
-  import { AREAS_DEMO, type AreaDemo, type TareaDemo } from "./demo";
-  import { type ApiArea, type ApiCheck } from "./api";
+  import { AREAS_DEMO, PALETA_AREAS, type AreaDemo, type TareaDemo } from "./demo";
+  import {
+    detalleError,
+    type ApiArea,
+    type ApiCheck,
+    type ApiPersona,
+  } from "./api";
   import AreaBox from "./AreaBox.svelte";
-  import EditarListado from "./EditarListado.svelte";
 
   interface Props {
     usuario: string | null;
@@ -55,7 +59,6 @@
     "Noviembre",
     "Diciembre",
   ];
-  const COLOR_NEUTRO = "#94a3b8";
   type Modo = "dia" | "semana" | "mes";
   type Dia = { iso: string; etiqueta: string };
 
@@ -105,6 +108,7 @@
   let obs = $state<Record<string, string>>({});
   let soloPendientes = $state(false);
   let editando = $state(false);
+  let personas = $state<ApiPersona[]>([]);
 
   // --- fuente de datos: API o demo fallback ---
   let modoApi = $state(false);
@@ -196,11 +200,11 @@
 
   // --- datos de la API ---
 
-  function mapearAreaApi(a: ApiArea): AreaDemo {
+  function mapearAreaApi(a: ApiArea, indice: number): AreaDemo {
     return {
       id: String(a.id),
       nombre: a.nombre,
-      color: a.color || COLOR_NEUTRO,
+      color: a.color ?? PALETA_AREAS[indice % PALETA_AREAS.length],
       tareas: (a.tareas ?? []).map((t) => ({
         id: String(t.id),
         nombre: t.nombre,
@@ -275,8 +279,20 @@
     }
   }
 
+  async function cargarPersonas(): Promise<void> {
+    try {
+      const res = await fetch("/api/tareas/personas");
+      if (!res.ok) return;
+      const data = (await res.json()) as unknown;
+      if (Array.isArray(data)) personas = data as ApiPersona[];
+    } catch {
+      // sin API: el select de responsable queda sólo con "Sin responsable"
+    }
+  }
+
   onMount(() => {
     void cargarAreasApi();
+    void cargarPersonas();
   });
 
   // Al mover el período, cambiar de modo o pasar a modo API se refrescan los checks.
@@ -504,6 +520,121 @@
       : area.tareas;
   }
 
+  // --- edición inline (S22/S23/S24, admin + API) ---
+
+  let editable = $derived(editando && isAdmin && modoApi);
+  let creandoArea = $state<string | null>(null);
+  let nuevaAreaNombre = $state("");
+  let errorNuevaArea = $state("");
+  let guardandoArea = $state(false);
+
+  async function pedir(
+    url: string,
+    method: string,
+    body?: unknown,
+  ): Promise<string | null> {
+    try {
+      const res = await fetch(url, {
+        method,
+        headers:
+          body !== undefined ? { "Content-Type": "application/json" } : {},
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      if (res.ok) return null;
+      const data = await res.json().catch(() => null);
+      return detalleError(data, res.status);
+    } catch {
+      return "Sin conexión con la API.";
+    }
+  }
+
+  function abrirCrearArea(clave: string): void {
+    creandoArea = clave;
+    nuevaAreaNombre = "";
+    errorNuevaArea = "";
+  }
+
+  function cancelarCrearArea(): void {
+    creandoArea = null;
+    nuevaAreaNombre = "";
+    errorNuevaArea = "";
+  }
+
+  async function confirmarCrearArea(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (guardandoArea) return;
+    const nombre = nuevaAreaNombre.trim();
+    if (!nombre) {
+      errorNuevaArea = "El nombre del área es obligatorio.";
+      return;
+    }
+    guardandoArea = true;
+    errorNuevaArea = "";
+    const err = await pedir("/api/tareas/areas", "POST", { nombre });
+    guardandoArea = false;
+    if (err) {
+      errorNuevaArea = err;
+      return;
+    }
+    creandoArea = null;
+    nuevaAreaNombre = "";
+    await recargarAreas();
+  }
+
+  async function renombrarArea(
+    id: string,
+    nombre: string,
+  ): Promise<string | null> {
+    const err = await pedir(`/api/tareas/areas/${id}`, "PATCH", {
+      nombre: nombre.trim(),
+    });
+    if (err) return err;
+    await recargarAreas();
+    return null;
+  }
+
+  async function eliminarArea(id: string): Promise<string | null> {
+    const err = await pedir(`/api/tareas/areas/${id}`, "DELETE");
+    if (err) return err;
+    if (creandoArea === id) cancelarCrearArea();
+    await recargarAreas();
+    return null;
+  }
+
+  async function crearTarea(
+    areaId: string,
+    nombre: string,
+    resp: string,
+  ): Promise<string | null> {
+    const err = await pedir("/api/tareas/tareas", "POST", {
+      area_id: Number(areaId),
+      nombre: nombre.trim(),
+      resp: resp || null,
+    });
+    if (err) return err;
+    await recargarAreas();
+    return null;
+  }
+
+  async function renombrarTarea(
+    tareaId: string,
+    nombre: string,
+  ): Promise<string | null> {
+    const err = await pedir(`/api/tareas/tareas/${tareaId}`, "PATCH", {
+      nombre: nombre.trim(),
+    });
+    if (err) return err;
+    await recargarAreas();
+    return null;
+  }
+
+  async function eliminarTarea(tareaId: string): Promise<string | null> {
+    const err = await pedir(`/api/tareas/tareas/${tareaId}`, "DELETE");
+    if (err) return err;
+    await recargarAreas();
+    return null;
+  }
+
   // --- colapso (S4/S9) ---
 
   function estaColapsada(id: string): boolean {
@@ -705,17 +836,22 @@
           <input type="checkbox" bind:checked={soloPendientes} class="h-4 w-4 accent-brand" />
           Solo pendientes
         </label>
-        <button
-          type="button"
-          disabled={!isAdmin}
-          title={isAdmin ? "Editar áreas y tareas" : "Solo administradores"}
-          onclick={() => {
-            if (isAdmin) editando = true;
-          }}
-          class="inline-flex h-8 items-center gap-1.5 rounded-none px-3 text-sm font-medium outline outline-1 -outline-offset-1 active:scale-[0.97] {isAdmin
-            ? 'cursor-pointer text-brand-text outline-line-weak hover:bg-surface-hover'
-            : 'cursor-not-allowed text-faint opacity-60 outline-line-weak'}"
-        >✎ Editar listado</button>
+        {#if modoApi}
+          <button
+            type="button"
+            disabled={!isAdmin}
+            aria-pressed={editable}
+            title={isAdmin ? "Editar áreas y tareas" : "Solo administradores"}
+            onclick={() => {
+              if (isAdmin) editando = !editando;
+            }}
+            class="inline-flex h-8 items-center gap-1.5 rounded-none px-3 text-sm font-medium outline outline-1 -outline-offset-1 active:scale-[0.97] {isAdmin
+              ? editable
+                ? 'cursor-pointer border-brand/35 bg-brand/10 text-brand-text outline-brand/40 hover:bg-brand/20'
+                : 'cursor-pointer text-brand-text outline-line-weak hover:bg-surface-hover'
+              : 'cursor-not-allowed text-faint opacity-60 outline-line-weak'}"
+          >✎ Editar listado</button>
+        {/if}
       </div>
     </section>
 
@@ -739,17 +875,56 @@
             void alternarCheck(id, dia);
           }}
           onObs={cambiarObs}
+          {editable}
+          {personas}
+          onRenombrarArea={(nombre) => renombrarArea(area.id, nombre)}
+          onEliminarArea={() => eliminarArea(area.id)}
+          onCrearTarea={(nombre, resp) => crearTarea(area.id, nombre, resp)}
+          onRenombrarTarea={renombrarTarea}
+          onEliminarTarea={eliminarTarea}
         />
+        {#if editable}
+          <div>
+            {#if creandoArea === area.id}
+              <form
+                class="flex items-center gap-2"
+                onsubmit={confirmarCrearArea}
+              >
+                <input
+                  type="text"
+                  maxlength="120"
+                  aria-label="Nombre de la nueva área"
+                  placeholder="Nombre del área"
+                  bind:value={nuevaAreaNombre}
+                  onkeydown={(e) => {
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      cancelarCrearArea();
+                    }
+                  }}
+                  class="h-8 min-w-0 flex-1 rounded-lg bg-surface px-3 text-sm text-fg outline outline-1 -outline-offset-1 outline-line-weak hover:outline-line-strong focus:outline-brand"
+                />
+                <button
+                  type="submit"
+                  disabled={guardandoArea}
+                  aria-label="Confirmar nueva área"
+                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand p-0 text-sm font-medium text-on-brand hover:brightness-110 active:scale-[0.97] disabled:opacity-60"
+                >✓</button>
+              </form>
+              {#if errorNuevaArea}
+                <p class="mt-1 text-xs text-danger-text" role="alert">{errorNuevaArea}</p>
+              {/if}
+            {:else}
+              <button
+                type="button"
+                aria-label="Crear nueva área"
+                onclick={() => abrirCrearArea(area.id)}
+                class="flex w-full items-center justify-center gap-1 rounded-xl border border-dashed border-line bg-surface px-4 py-2 text-xs font-medium text-muted hover:bg-surface-hover hover:text-fg active:scale-[0.97]"
+              >+ Crear nueva área</button>
+            {/if}
+          </div>
+        {/if}
       {/each}
     </div>
   </div>
-
-  {#if editando && isAdmin}
-    <EditarListado
-      open={editando}
-      areas={apiAreas}
-      onClose={() => (editando = false)}
-      onReload={recargarAreas}
-    />
-  {/if}
 </div>

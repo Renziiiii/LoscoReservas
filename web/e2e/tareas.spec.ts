@@ -591,6 +591,10 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await openTareas(page, "cuqui", { tareas: "404" });
     await page.getByTestId("modo-dia").click();
 
+    // Demo = sólo lectura: sin botón de edición ni affordances inline.
+    await expect(page.getByRole("button", { name: /Editar listado/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Crear nueva área" })).toHaveCount(0);
+
     await expect(page.locator("[data-area-chip]")).toHaveCount(5);
     await expect(page.getByTestId("task-caja-1")).toBeVisible();
     await expect(page.getByTestId("global-tareas")).toContainText("12/42 tareas");
@@ -609,7 +613,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(page.getByTestId("global-tareas")).toContainText("13/42 tareas");
   });
 
-  test("S13: Editar listado está habilitado sólo para admins", async ({ page }) => {
+  test("S13/S22: Editar listado está habilitado sólo para admins y activa el modo inline", async ({ page }) => {
     await openTareas(page, "cuqui", {
       isAdmin: false,
       tareas: { areas: AREAS_API },
@@ -617,6 +621,8 @@ test.describe("LoscoTask — panel de Tareas", () => {
     const botonNoAdmin = page.getByRole("button", { name: /Editar listado/ });
     await expect(botonNoAdmin).toBeDisabled();
     await expect(botonNoAdmin).toHaveAttribute("title", "Solo administradores");
+    await expect(botonNoAdmin).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("button", { name: "Crear nueva área" })).toHaveCount(0);
 
     await page.reload();
     // Mismo usuario pero admin (la app lee is_admin de /api/auth/me).
@@ -626,8 +632,13 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await page.reload();
     const botonAdmin = page.getByRole("button", { name: /Editar listado/ });
     await expect(botonAdmin).toBeEnabled();
+    await expect(botonAdmin).toHaveAttribute("aria-pressed", "false");
     await botonAdmin.click();
-    await expect(page.getByRole("dialog", { name: "Editar listado" })).toBeVisible();
+    await expect(botonAdmin).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Crear nueva área" })).toHaveCount(2);
+    await expect(page.getByRole("button", { name: /Renombrar área Cocina/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Eliminar tarea Prender horno" })).toBeVisible();
   });
 
   test("S13: flechas reordenan por usuario y persisten tras recargar", async ({ page }) => {
@@ -683,7 +694,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     expect(await idsBoxes()).toEqual(["area-box-30", "area-box-10", "area-box-20"]);
   });
 
-  test("S13: diálogo admin agrega/renombra/borra áreas y tareas y muestra 409 inline", async ({
+  test("S22/S23/S24/S13: edición inline crea/renombra/borra áreas y tareas con 409 inline", async ({
     page,
   }) => {
     await openTareas(page, "cuqui", {
@@ -704,50 +715,85 @@ test.describe("LoscoTask — panel de Tareas", () => {
       },
     });
 
-    await page.getByRole("button", { name: /Editar listado/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Editar listado" });
-    await expect(dialog).toBeVisible();
+    const toggle = page.getByRole("button", { name: /Editar listado/ });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    // 409 al borrar un área con tareas: mensaje inline, no crash.
-    await dialog.getByRole("button", { name: "Eliminar área Caja" }).click();
-    await expect(dialog).toContainText("tiene 1 tarea");
+    // 409 al borrar un área con tareas: mensaje inline junto al header,
+    // sin diálogo.
+    await page.getByRole("button", { name: "Eliminar área Caja" }).click();
+    const caja = box(page, "10");
+    await expect(caja.getByTestId("area-error-10")).toContainText("tiene 1 tarea");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(box(page, "10")).toBeVisible();
 
-    // Alta de área con color de la paleta.
-    await dialog.getByLabel("Nombre del área nueva").fill("Terraza");
-    await dialog.getByRole("button", { name: "Color #0EB39E" }).click();
-    await dialog.getByRole("button", { name: "Agregar área" }).click();
-    await expect(dialog.getByLabel("Nombre del área nueva")).toHaveValue("");
-    await expect(dialog.locator('[data-testid^="edit-area-"]')).toHaveCount(2);
-    const terraza = dialog.locator('[data-testid^="edit-area-"]').last();
-    await expect(terraza.locator('input[type="text"]').first()).toHaveValue("Terraza");
+    // S23: Cancelar con Escape restaura la tira «+ Crear nueva área».
+    await page.getByRole("button", { name: "Crear nueva área" }).click();
+    const inputArea = page.getByLabel("Nombre de la nueva área");
+    await expect(inputArea).toBeVisible();
+    await inputArea.fill("Descartada");
+    await inputArea.press("Escape");
+    await expect(inputArea).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Crear nueva área" })).toBeVisible();
 
-    // Alta de tarea dentro del área nueva, con responsable de personas.
-    await dialog.getByLabel("Nueva tarea en Terraza", { exact: true }).fill("Barrer terraza");
-    await dialog.getByLabel("Responsable de la nueva tarea en Terraza", { exact: true }).selectOption("Cuqui");
-    await dialog.getByRole("button", { name: "Agregar tarea en Terraza" }).click();
-    await expect(dialog.locator('[data-testid^="edit-tarea-"]')).toHaveCount(2);
-    const tareaNueva = dialog.locator('[data-testid^="edit-tarea-"]').last();
-    await expect(tareaNueva.locator('input[type="text"]').first()).toHaveValue("Barrer terraza");
-    await expect(tareaNueva.locator('select').first()).toHaveValue("Cuqui");
-
-    // Renombrar y eliminar una tarea sin eventos.
-    const inputNombreTarea = tareaNueva.locator('input[type="text"]').first();
-    await inputNombreTarea.fill("Barrer y baldear terraza");
-    await tareaNueva.getByRole("button", { name: /Guardar tarea/ }).click();
-    await expect(tareaNueva.locator('input[type="text"]').first()).toHaveValue(
-      "Barrer y baldear terraza",
+    // S23: alta de área sin color → bullet con la paleta rotativa por
+    // posición (Caja ocupa el índice 0; Terraza nace en el índice 1).
+    await page.getByRole("button", { name: "Crear nueva área" }).click();
+    await page.getByLabel("Nombre de la nueva área").fill("Terraza");
+    await page.getByLabel("Nombre de la nueva área").press("Enter");
+    const terraza = page.locator('[data-area-box]').filter({ hasText: "Terraza" });
+    await expect(terraza).toBeVisible();
+    await expect(page.getByRole("button", { name: "Crear nueva área" })).toHaveCount(2);
+    const bullet = terraza.getByTestId("area-box-bullet");
+    expect(await bullet.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+      "rgb(14, 179, 158)",
     );
-    await tareaNueva.getByRole("button", { name: /Eliminar tarea/ }).click();
-    await expect(dialog.locator('[data-testid^="edit-tarea-"]')).toHaveCount(1);
+    // S24: «+ Nueva tarea» dentro de la caja: nombre + resp + ✓.
+    await terraza.getByRole("button", { name: "+ Nueva tarea" }).click();
+    const inputTarea = terraza.getByLabel("Nueva tarea en Terraza", { exact: true });
+    await expect(inputTarea).toBeVisible();
+    await inputTarea.fill("Barrer terraza");
+    await terraza
+      .getByLabel("Responsable de la nueva tarea en Terraza", { exact: true })
+      .selectOption("Cuqui");
+    await terraza.getByRole("button", { name: "Confirmar nueva tarea en Terraza" }).click();
+    const tareaNueva = terraza
+      .locator('[data-testid^="task-"]')
+      .filter({ hasText: "Barrer terraza" });
+    await expect(tareaNueva).toBeVisible();
+    await expect(tareaNueva).toContainText("Cuqui");
 
-    // Renombrar y eliminar el área (ahora vacía).
-    const areaTerraza = dialog.locator('[data-testid^="edit-area-"]').last();
-    const inputNombreArea = areaTerraza.locator('input[type="text"]').first();
-    await inputNombreArea.fill("Terraza Norte");
-    await areaTerraza.getByRole("button", { name: /Guardar área/ }).click();
-    await expect(areaTerraza.locator('input[type="text"]').first()).toHaveValue("Terraza Norte");
-    await dialog.getByRole("button", { name: "Eliminar área Terraza Norte" }).click();
-    await expect(dialog.locator('[data-testid^="edit-area-"]')).toHaveCount(1);
+    // Renombrar tarea inline (Enter confirma).
+    await tareaNueva.getByRole("button", { name: "Renombrar tarea Barrer terraza" }).click();
+    const inputRenombreTarea = terraza.getByLabel("Nombre de la tarea Barrer terraza", { exact: true });
+    await inputRenombreTarea.fill("Barrer y baldear terraza");
+    await inputRenombreTarea.press("Enter");
+    const tareaRenombrada = terraza
+      .locator('[data-testid^="task-"]')
+      .filter({ hasText: "Barrer y baldear terraza" });
+    await expect(tareaRenombrada).toBeVisible();
+
+    // Eliminar tarea sin eventos.
+    await tareaRenombrada
+      .getByRole("button", { name: "Eliminar tarea Barrer y baldear terraza" })
+      .click();
+    await expect(tareaRenombrada).toHaveCount(0);
+    await expect(terraza.locator('[data-testid^="task-"]')).toHaveCount(0);
+
+    // Renombrar área inline (✓ confirma).
+    await terraza.getByRole("button", { name: "Renombrar área Terraza" }).click();
+    const inputRenombreArea = page.getByLabel("Nombre del área Terraza", { exact: true });
+    await inputRenombreArea.fill("Terraza Norte");
+    await page.getByRole("button", { name: "Guardar nombre del área Terraza" }).click();
+    const terrazaNorte = page.locator('[data-area-box]').filter({ hasText: "Terraza Norte" });
+    await expect(terrazaNorte).toBeVisible();
+    await expect(page.getByRole("button", { name: "Renombrar área Terraza Norte" })).toBeVisible();
+
+    // Eliminar el área ahora vacía.
+    await terrazaNorte.getByRole("button", { name: "Eliminar área Terraza Norte" }).click();
+    await expect(page.getByRole("button", { name: "Eliminar área Terraza Norte" })).toHaveCount(0);
+    await expect(box(page, "10")).toBeVisible();
   });
 
   /** Mock del prototipo: 5 áreas, 42 tareas y 12 checks en HOY

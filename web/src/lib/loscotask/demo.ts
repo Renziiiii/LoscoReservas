@@ -117,3 +117,12 @@ export const AREAS_DEMO: AreaDemo[] = [
 
 /** 5 + 16 + 6 + 6 + 9 = 42 tareas del prototipo. */
 export const TOTAL_TAREAS_DEMO = AREAS_DEMO.reduce((n, a) => n + a.tareas.length, 0);
+
+/** Paleta del prototipo para áreas sin color (rotativa por posición). */
+export const PALETA_AREAS = [
+	"#e54666",
+	"#0eb39e",
+	"#7eb6ff",
+	"#ffd60a",
+	"#2781f6",
+];
