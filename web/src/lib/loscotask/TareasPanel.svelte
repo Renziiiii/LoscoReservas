@@ -354,8 +354,17 @@
 
   // --- filtro de áreas (S8) ---
 
+  /** Selección saneada contra las áreas actuales: los IDs guardados que
+   * ya no existen (p.ej. restos de la era demo, R3-001) no filtran nada;
+   * si la selección queda vacía o nada coincide, se muestran todas. */
+  let seleccionValida = $derived.by(() => {
+    if (seleccion === null) return null;
+    const vivas = seleccion.filter((id) => areasBase.some((a) => a.id === id));
+    return vivas.length === 0 ? null : vivas;
+  });
+
   function areaChipActiva(id: string): boolean {
-    return seleccion === null || seleccion.includes(id);
+    return seleccionValida === null || seleccionValida.includes(id);
   }
 
   function alternarArea(id: string): void {
@@ -376,9 +385,9 @@
   }
 
   let areasVisibles = $derived(
-    seleccion === null
+    seleccionValida === null
       ? areasOrdenadas
-      : areasOrdenadas.filter((a) => seleccion!.includes(a.id)),
+      : areasOrdenadas.filter((a) => seleccionValida.includes(a.id)),
   );
 
   function tareasVisibles(area: AreaDemo): TareaDemo[] {
@@ -456,8 +465,8 @@
             <button
               type="button"
               data-testid="area-chip-todas"
-              aria-pressed={seleccion === null}
-              class="inline-flex h-8 items-center rounded-lg px-2.5 text-xs font-medium outline outline-1 -outline-offset-1 transition active:scale-[0.97] {seleccion === null
+              aria-pressed={seleccionValida === null}
+              class="inline-flex h-8 items-center rounded-lg px-2.5 text-xs font-medium outline outline-1 -outline-offset-1 transition active:scale-[0.97] {seleccionValida === null
                 ? 'bg-surface-active text-fg outline-line'
                 : 'bg-surface text-muted outline-line-weak hover:bg-surface-hover hover:text-fg'}"
               onclick={mostrarTodas}

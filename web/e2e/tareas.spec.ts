@@ -279,6 +279,20 @@ test.describe("LoscoTask — panel de Tareas", () => {
     );
   });
 
+  test("R3-001: una selección guardada con IDs inexistentes no deja el panel vacío", async ({ page }) => {
+    // Restos de una selección de la era demo (IDs que ya no existen): la
+    // saneado debe mostrar todas las áreas, no una planilla vacía.
+    await page.addInitScript(() => {
+      localStorage.setItem("losco.tareas.seleccion.cuqui", JSON.stringify(["area-vieja", "otra-vieja"]));
+    });
+    await openTareas(page);
+    for (const id of ["caja", "salon-pb", "salon-pa", "ambiente", "barra"]) {
+      await expect(box(page, id)).toBeVisible();
+    }
+    // Y el chip «Todas» queda activo (selección saneada a null).
+    await expect(page.getByTestId("area-chip-todas")).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("S8: filtro multiselección por chips y Todas restablece", async ({ page }) => {
     await openTareas(page);
 
