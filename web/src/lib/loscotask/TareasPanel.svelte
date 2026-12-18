@@ -831,10 +831,11 @@
             {/each}
           </div>
 
-          <!-- S20: una sola barra continua de 6px — pista completa con los
-          segmentos de avance por área contiguos, sin huecos ni radios. -->
+          <!-- S20/L11: la barra de progreso es idéntica a la de Reservas
+          (ResumenDiario "Sector" bar): pista h-2 rounded-sm con segmentos
+          por área contiguos separados por gap-0.5, extremos redondeados. -->
           <div
-            class="mt-2 flex h-1.5 w-full overflow-hidden bg-surface-active"
+            class="mt-2 flex h-2 w-full gap-0.5 overflow-hidden rounded-sm bg-surface-active"
             role="img"
             aria-label="Progreso por área"
             data-testid="progress-bar"
@@ -844,7 +845,7 @@
                 <div
                   data-testid={`progress-seg-${a.id}`}
                   data-progress-segment
-                  class="h-full shrink-0"
+                  class="h-full rounded-sm shrink-0"
                   style={`width: ${totalTareas > 0 ? (a.hechas / totalTareas) * 100 : 0}%; background: ${a.color}`}
                 ></div>
               {/if}

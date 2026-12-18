@@ -959,12 +959,12 @@ test.describe("LoscoTask — panel de Tareas", () => {
 
     // Contador grande: 12 checks / (42 tareas × 5 días) en Por semana.
     await expect(page.getByTestId("global-tareas")).toContainText("12/210 tareas");
-    // S20: barra continua de una sola pista (6px) con segmentos contiguos
-    // por área, sin huecos ni extremos redondeados; ancho total = 12/210.
+    // S20/L11: la barra es idéntica a la de Reservas — pista h-2 (8px)
+    // rounded-sm, segmentos por área con gap-0.5 (2px) y radios de 2px.
     const barra = page.getByTestId("progress-bar");
     await expect(barra).toBeVisible();
     await expect(page.locator('[role="img"][aria-label="Progreso por área"]')).toHaveCount(1);
-    expect(await barra.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(6);
+    expect(await barra.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(8);
     const geo = await barra.evaluate((el) => {
       const pista = el.getBoundingClientRect();
       const segs = Array.from(el.querySelectorAll("[data-progress-segment]")).map((s) => {
@@ -973,11 +973,11 @@ test.describe("LoscoTask — panel de Tareas", () => {
       });
       return { ancho: pista.width, segs, radius: getComputedStyle(el).borderRadius };
     });
-    expect(geo.radius).toBe("0px");
+    expect(geo.radius).toBe("4px");
     expect(geo.segs.length).toBeGreaterThan(0);
     for (let i = 0; i < geo.segs.length; i++) {
-      expect(geo.segs[i].radius).toBe("0px");
-      if (i > 0) expect(Math.abs(geo.segs[i].left - geo.segs[i - 1].right)).toBeLessThan(1);
+      expect(geo.segs[i].radius).toBe("4px");
+      if (i > 0) expect(Math.abs(geo.segs[i].left - geo.segs[i - 1].right)).toBeLessThanOrEqual(3);
     }
     const anchoHecho = geo.segs.reduce((acc, s) => acc + s.width, 0);
     expect(anchoHecho / geo.ancho).toBeCloseTo(12 / 210, 2);
