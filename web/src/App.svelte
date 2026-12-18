@@ -17,6 +17,7 @@
   import { autoGrow } from "./lib/autoGrow";
   import InputTelefono from "./lib/InputTelefono.svelte";
   import InputDinero from "./lib/InputDinero.svelte";
+  import TareasPanel from "./lib/loscotask/TareasPanel.svelte";
   // Look vanilla de FullCalendar (como los demos): theme forma + paleta blue.
   // Estos imports van DESPUÉS de app.css (ver app.css: cascade a propósito).
   import "fullcalendar/skeleton.css";
@@ -621,15 +622,10 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
   {/if}
 </main>
 {:else}
-  <!-- loscotask T1 (S2, L3): Tareas todavía no está implementado — el
-  estado vacío del sistema (título + subtítulo, sin acciones). -->
+  <!-- loscotask T3 (S4-S9): panel de Tareas con planilla por área,
+  filtros y persistencia por usuario. -->
   <main class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-    <div class="flex flex-1 items-center justify-center p-5">
-      <div class="max-w-md text-center">
-        <h2 class="text-2xl font-medium text-fg">Tareas</h2>
-        <p class="mt-1 text-sm text-muted">El gestor de tareas y checklists está en camino: el PRD aprobado se va a implementar en este panel.</p>
-      </div>
-    </div>
+    <TareasPanel usuario={usuario} />
   </main>
 {/if}
 </div>

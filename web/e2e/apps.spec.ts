@@ -82,8 +82,10 @@ test.describe("barra de apps", () => {
     // S9: al recargar sigue colapsado (configuración persistente).
     await page.reload();
     await expect(page.locator("aside").getByRole("button", { name: "Tareas" })).toBeVisible();
-    const anchoTrasRecargar = (await page.locator("aside").boundingBox())!.width;
-    expect(anchoTrasRecargar).toBe(anchoColapsado);
+    // Se compara redondeado: el reflow tras recargar puede marcar
+    // sub-píxeles (p.ej. 56.64) con el ancho ya estable.
+    const anchoTrasRecargar = Math.round((await page.locator("aside").boundingBox())!.width);
+    expect(anchoTrasRecargar).toBe(Math.round(anchoColapsado));
 
     // Y expandir restaura el ancho y los textos (fin de la transición).
     await page.getByRole("button", { name: "Expandir barra lateral" }).click();
@@ -97,15 +99,17 @@ test.describe("barra de apps", () => {
     await expect(page.getByTestId("sidebar-user")).toContainText("Sin sesión");
   });
 
-  test("Tareas: estado vacío sin pestañas de reservas, y volver restaura", async ({ page }) => {
-    await mockDashboardApi(page);
+  test("Tareas: panel con selector de áreas sin pestañas de reservas, y volver restaura", async ({ page }) => {
+    await mockDashboardApi(page, "cuqui");
     await page.goto("/static/calendar/index.html");
 
     await page.getByRole("button", { name: "Tareas" }).click();
 
-    // S2: el panel de Tareas es su estado vacío — título + subtítulo.
+    // S2/T3: el panel de Tareas ya no es un estado vacío — muestra el
+    // cuadrante "Tareas por área" con los chips de las 5 áreas.
     await expect(page.getByRole("banner")).toContainText("Tareas");
-    await expect(page.getByRole("heading", { name: "Tareas" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tareas por área" })).toBeVisible();
+    await expect(page.locator("[data-area-chip]")).toHaveCount(5);
     await expect(page.getByRole("tab")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toHaveCount(0);
 
