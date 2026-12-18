@@ -616,6 +616,17 @@
     return null;
   }
 
+  /** L11: cambio de responsable inline (PATCH resp; null = sin resp). */
+  async function cambiarRespTarea(
+    tareaId: string,
+    resp: string | null,
+  ): Promise<string | null> {
+    const err = await pedir(`/api/tareas/tareas/${tareaId}`, "PATCH", { resp });
+    if (err) return err;
+    await recargarAreas();
+    return null;
+  }
+
   async function renombrarTarea(
     tareaId: string,
     nombre: string,
@@ -882,6 +893,7 @@
           onCrearTarea={(nombre, resp) => crearTarea(area.id, nombre, resp)}
           onRenombrarTarea={renombrarTarea}
           onEliminarTarea={eliminarTarea}
+          onCambiarRespTarea={cambiarRespTarea}
         />
         {#if editable}
           <div>

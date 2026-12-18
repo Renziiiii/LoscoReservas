@@ -6,6 +6,7 @@
    * renombrar y botón para eliminar, con error inline junto a la fila.
    */
   import type { TareaDemo } from "./demo";
+  import type { ApiPersona } from "./api";
 
   interface Props {
     tarea: TareaDemo;
@@ -16,8 +17,10 @@
     onCheck: (dia: string) => void;
     onObs: (valor: string) => void;
     editable: boolean;
+    personas: ApiPersona[];
     onRenombrarTarea: (nombre: string) => Promise<string | null>;
     onEliminarTarea: () => Promise<string | null>;
+    onCambiarResp: (resp: string | null) => Promise<string | null>;
   }
   let {
     tarea,
@@ -28,8 +31,10 @@
     onCheck,
     onObs,
     editable,
+    personas,
     onRenombrarTarea,
     onEliminarTarea,
+    onCambiarResp,
   }: Props = $props();
 
   const columnas = $derived(
@@ -45,8 +50,17 @@
     if (!editable) {
       renombrando = false;
       error = "";
+      errorResp = "";
     }
   });
+
+  /** L11: cambio de responsable inline en modo edición. */
+  let errorResp = $state("");
+  async function cambiarResp(nuevo: string): Promise<void> {
+    errorResp = "";
+    const err = await onCambiarResp(nuevo === "" ? null : nuevo);
+    if (err) errorResp = err;
+  }
 
   function abrirRenombre(): void {
     nombreDraft = tarea.nombre;
@@ -184,9 +198,25 @@
     </button>
   {/each}
 
-  <!-- Resp.: chip tipo avatar con la inicial + nombre, o "—" -->
+  <!-- Resp.: en modo edición un select con las personas; fuera de él,
+  chip tipo avatar con la inicial + nombre, o "—" -->
   <div class="min-w-0">
-    {#if tarea.resp}
+    {#if editable}
+      <select
+        aria-label={`Responsable de ${tarea.nombre}`}
+        value={tarea.resp ?? ""}
+        onchange={(e) => void cambiarResp((e.currentTarget as HTMLSelectElement).value)}
+        class="h-7 w-full max-w-[130px] rounded-lg bg-surface px-2 text-xs outline outline-1 -outline-offset-1 outline-line-weak focus:outline-brand"
+      >
+        <option value="">—</option>
+        {#each personas as p (p.id)}
+          <option value={p.nombre}>{p.nombre}</option>
+        {/each}
+      </select>
+      {#if errorResp}
+        <p class="mt-0.5 text-xs text-danger" role="alert">{errorResp}</p>
+      {/if}
+    {:else if tarea.resp}
       <span class="inline-flex h-6 max-w-full items-center gap-1.5 rounded-md bg-surface-hover px-2 text-xs text-muted">
         <span
           class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-medium text-brand-text"

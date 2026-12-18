@@ -31,6 +31,7 @@
     onCrearTarea: (nombre: string, resp: string) => Promise<string | null>;
     onRenombrarTarea: (tareaId: string, nombre: string) => Promise<string | null>;
     onEliminarTarea: (tareaId: string) => Promise<string | null>;
+    onCambiarRespTarea: (tareaId: string, resp: string | null) => Promise<string | null>;
   }
   let {
     area,
@@ -54,6 +55,7 @@
     onCrearTarea,
     onRenombrarTarea,
     onEliminarTarea,
+    onCambiarRespTarea,
   }: Props = $props();
 
   const columnas = $derived(
@@ -306,8 +308,10 @@
             onCheck={(dia) => onToggleCheck(t.id, dia)}
             onObs={(valor) => onObs(t.id, valor)}
             {editable}
+            {personas}
             onRenombrarTarea={(nombre) => onRenombrarTarea(t.id, nombre)}
             onEliminarTarea={() => onEliminarTarea(t.id)}
+            onCambiarResp={(resp) => onCambiarRespTarea(t.id, resp)}
           />
         {/each}
         {#if tareas.length === 0 && !editable}

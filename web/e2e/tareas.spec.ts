@@ -796,6 +796,36 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(box(page, "10")).toBeVisible();
   });
 
+  test("L11: el responsable de una tarea existente se cambia inline en modo edición", async ({ page }) => {
+    await openTareas(page, "cuqui", {
+      isAdmin: true,
+      tareas: {
+        areas: [
+          {
+            id: 10,
+            nombre: "Caja",
+            color: "#e54666",
+            orden: 0,
+            tareas: [{ id: 101, area_id: 10, nombre: "Abrir caja", resp: "Cuqui", orden: 0 }],
+          },
+        ],
+        personas: [{ id: 1, nombre: "Cuqui" }, { id: 2, nombre: "Valen" }],
+      },
+    });
+    await page.getByRole("button", { name: /Editar listado/ }).click();
+
+    const fila = tarea(page, "101");
+    const select = fila.getByLabel("Responsable de Abrir caja");
+    await expect(select).toBeVisible();
+    await expect(select).toHaveValue("Cuqui");
+
+    // Cambiar a Valen: PATCH + refetch — el value del select refleja
+    // la tarea actualizada (las opciones contienen todos los nombres).
+    await select.selectOption("Valen");
+    await expect(select).toHaveValue("Valen");
+    await expect(fila).toContainText("Valen");
+  });
+
   /** Mock del prototipo: 5 áreas, 42 tareas y 12 checks en HOY
    * (Caja 5, Salón PB 3, Ambiente 4), como la semilla del backend. */
   function prototipoSeed(): { areas: AreaApi[]; checks: CheckApi[] } {
