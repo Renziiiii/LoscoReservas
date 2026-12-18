@@ -597,7 +597,7 @@
           deado con borde, activo con tinte brand). -->
           {#if modo === "semana"}
             <div
-              class="losco-strip mt-3 inline-flex w-fit items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
+              class="losco-strip mt-3 flex w-fit items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
               role="group"
               aria-label="Días laborables"
             >
