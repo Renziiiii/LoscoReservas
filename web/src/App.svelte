@@ -101,20 +101,58 @@
   /** `true` = barrita de iconos (w-14), como el sidebar de Chatwoot. Se
    * guarda en localStorage (S9): al recargar queda como lo dejó el usuario. */
   let sidebarCollapsed = $state(false);
+  /** T5.3 (S15): ancho arrastrable como Chatwoot — se arrastra el borde y,
+   * debajo del umbral, colapsa solo a la barrita de iconos. */
+  const SIDEBAR_MAX = 320;
+  const UMBRAL_COLAPSO = 80;
+  const SIDEBAR_RAIL = 56;
+  let sidebarAncho = $state(224);
+  let arrastrando = $state(false);
   try {
     sidebarCollapsed = localStorage.getItem("losco.sidebar") === "1";
+    const anchoGuardado = Number(localStorage.getItem("losco.sidebar.width"));
+    if (Number.isFinite(anchoGuardado) && anchoGuardado >= UMBRAL_COLAPSO && anchoGuardado <= SIDEBAR_MAX) {
+      sidebarAncho = anchoGuardado;
+    }
     const appGuardada = localStorage.getItem("losco.app");
     if (appGuardada === "reservas" || appGuardada === "tareas") app = appGuardada;
   } catch {
     // localStorage puede no estar disponible (modo privado): queda abierta.
   }
-  function alternarSidebar() {
-    sidebarCollapsed = !sidebarCollapsed;
+  function persistirSidebar() {
     try {
       localStorage.setItem("losco.sidebar", sidebarCollapsed ? "1" : "0");
+      if (!sidebarCollapsed) localStorage.setItem("losco.sidebar.width", String(sidebarAncho));
     } catch {
       // sin persistencia disponible: el toggle funciona igual
     }
+  }
+  function iniciarArrastre(e: PointerEvent) {
+    e.preventDefault();
+    arrastrando = true;
+    const inicioX = e.clientX;
+    const anchoInicio = sidebarCollapsed ? SIDEBAR_RAIL : sidebarAncho;
+    const mover = (ev: PointerEvent) => {
+      const nuevo = anchoInicio + (ev.clientX - inicioX);
+      if (nuevo < UMBRAL_COLAPSO) {
+        sidebarCollapsed = true;
+      } else {
+        sidebarCollapsed = false;
+        sidebarAncho = Math.min(nuevo, SIDEBAR_MAX);
+      }
+    };
+    const soltar = () => {
+      window.removeEventListener("pointermove", mover);
+      window.removeEventListener("pointerup", soltar);
+      arrastrando = false;
+      persistirSidebar();
+    };
+    window.addEventListener("pointermove", mover);
+    window.addEventListener("pointerup", soltar);
+  }
+  function alternarSidebar() {
+    sidebarCollapsed = !sidebarCollapsed;
+    persistirSidebar();
   }
   function recordarApp(nueva: App) {
     app = nueva;
@@ -500,7 +538,8 @@ acá; los botones del sidebar identifican cada app — el header de
 reservas no repite el nombre (L2). Filas h-8 con seleccionado
 bg-surface-active (el patrón de nav de Chatwoot). -->
 <aside
-  class="flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200 {sidebarCollapsed ? 'w-14' : 'w-56'}"
+  class="relative flex shrink-0 flex-col border-r border-line bg-surface {arrastrando ? '' : 'transition-[width] duration-200'}"
+  style="width: {sidebarCollapsed ? SIDEBAR_RAIL : sidebarAncho}px"
 >
   <!-- T2 (S7): fila de marca con el toggle del sidebar, estilo Chatwoot:
   icon-only con aria-label SIEMPRE; colapsado queda sólo el botón. -->
@@ -541,20 +580,44 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
       </button>
     {/each}
   </nav>
-  <!-- T2 (S10): sección de usuario al pie del sidebar, inspirada en
-  Chatwoot: avatar con la inicial + username; colapsado queda el avatar. -->
-  <div
-    data-testid="sidebar-user"
-    class="mt-auto flex items-center gap-2.5 border-t border-line {sidebarCollapsed ? 'justify-center py-3' : 'px-4 py-3'}"
-  >
-    <span
-      class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-medium text-brand-text"
-      aria-hidden="true"
-    >{usuario ? usuario.charAt(0) : "?"}</span>
-    {#if !sidebarCollapsed}
-      <span class="truncate text-sm font-medium text-fg">{usuario ?? "Sin sesión"}</span>
-    {/if}
+  <!-- T5.3 (S16): pie del sidebar con el engranaje a la izquierda de la
+  caja de usuario (el botón flotante fijo ya no existe). Colapsado queda
+  el engranaje arriba y el avatar debajo, centrados. -->
+  <div class="mt-auto flex items-center border-t border-line {sidebarCollapsed ? 'flex-col justify-center gap-1 py-3' : 'gap-2 px-3 py-3'}">
+    <a
+      href="/settings"
+      title="Configuración"
+      aria-label="Configuración"
+      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-hover hover:text-fg"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    </a>
+    <div
+      data-testid="sidebar-user"
+      class="flex min-w-0 items-center gap-2.5"
+    >
+      <span
+        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-medium text-brand-text"
+        aria-hidden="true"
+      >{usuario ? usuario.charAt(0) : "?"}</span>
+      {#if !sidebarCollapsed}
+        <span class="truncate text-sm font-medium text-fg">{usuario ?? "Sin sesión"}</span>
+      {/if}
+    </div>
   </div>
+  <!-- T5.3 (S15): manija de arrastre en el borde derecho, como el
+  divisor de Chatwoot. -->
+  <div
+    role="separator"
+    aria-orientation="vertical"
+    aria-label="Redimensionar barra lateral"
+    data-testid="sidebar-drag"
+    class="absolute inset-y-0 right-0 z-10 w-2 cursor-col-resize touch-none {arrastrando ? 'bg-brand/20' : 'hover:bg-brand/10'}"
+    onpointerdown={iniciarArrastre}
+  ></div>
 </aside>
 
 <div class="flex min-w-0 flex-1 flex-col">
@@ -854,24 +917,14 @@ transform y fuera del árbol de accesibilidad. -->
   </form>
 </div>
 
-<!-- Aviso único y efímero: fijo abajo a la izquierda (arriba del engranaje)
-para no quedar tapado por el drawer. -->
+<!-- Aviso único y efímero: fijo abajo a la izquierda (sobre el pie del
+sidebar, que desde T5.3 lleva el engranaje) para no quedar tapado. -->
 {#if toast}
   <div
-    class="fixed bottom-4 left-20 z-[60] max-w-[min(24rem,calc(100vw-6rem))] rounded-lg border border-line px-3 py-2 text-sm shadow-md {toast.tipo === 'ok' ? 'text-ok-text bg-ok-surface' : 'text-danger-text bg-danger-surface'}"
+    class="fixed bottom-4 left-4 z-[60] max-w-[min(24rem,calc(100vw-6rem))] rounded-lg border border-line px-3 py-2 text-sm shadow-md {toast.tipo === 'ok' ? 'text-ok-text bg-ok-surface' : 'text-danger-text bg-danger-surface'}"
     role="status"
   >{toast.texto}</div>
 {/if}
 
-<!-- S8 (L10): icono de engranaje, lado izquierdo abajo → /settings -->
-<a
-  href="/settings"
-  class="fixed bottom-4 left-4 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface shadow-md hover:bg-surface-hover active:bg-surface-active"
-  title="Configuración"
-  aria-label="Configuración"
->
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5 text-muted">
-    <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-  </svg>
-</a>
+<!-- T5.3 (S16): el engranaje dejó de flotar: vive en el pie del sidebar,
+a la izquierda de la caja de usuario (ver el footer del aside). -->

@@ -215,6 +215,9 @@
   .inset-0 {
     inset: 0px;
   }
+  .inset-y-0 {
+    inset-block: 0px;
+  }
   .inset-y-3 {
     inset-block: calc(var(--spacing) * 3);
   }
@@ -241,9 +244,6 @@
   }
   .left-4 {
     left: calc(var(--spacing) * 4);
-  }
-  .left-20 {
-    left: calc(var(--spacing) * 20);
   }
   .z-10 {
     z-index: 10;
@@ -386,9 +386,6 @@
   .h-10 {
     height: calc(var(--spacing) * 10);
   }
-  .h-11 {
-    height: calc(var(--spacing) * 11);
-  }
   .h-14 {
     height: calc(var(--spacing) * 14);
   }
@@ -428,6 +425,9 @@
   .w-1\.5 {
     width: calc(var(--spacing) * 1.5);
   }
+  .w-2 {
+    width: calc(var(--spacing) * 2);
+  }
   .w-2\.5 {
     width: calc(var(--spacing) * 2.5);
   }
@@ -452,9 +452,6 @@
   .w-8 {
     width: calc(var(--spacing) * 8);
   }
-  .w-11 {
-    width: calc(var(--spacing) * 11);
-  }
   .w-14 {
     width: calc(var(--spacing) * 14);
   }
@@ -466,9 +463,6 @@
   }
   .w-52 {
     width: calc(var(--spacing) * 52);
-  }
-  .w-56 {
-    width: calc(var(--spacing) * 56);
   }
   .w-64 {
     width: calc(var(--spacing) * 64);
@@ -545,11 +539,17 @@
   .transform {
     transform: var(--tw-rotate-x, ) var(--tw-rotate-y, ) var(--tw-rotate-z, ) var(--tw-skew-x, ) var(--tw-skew-y, );
   }
+  .cursor-col-resize {
+    cursor: col-resize;
+  }
   .cursor-not-allowed {
     cursor: not-allowed;
   }
   .cursor-pointer {
     cursor: pointer;
+  }
+  .touch-none {
+    touch-action: none;
   }
   .resize {
     resize: both;
@@ -783,6 +783,12 @@
     background-color: var(--brand);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--brand) 10%, transparent);
+    }
+  }
+  .bg-brand\/20 {
+    background-color: var(--brand);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--brand) 20%, transparent);
     }
   }
   .bg-danger {
@@ -1173,6 +1179,14 @@
     .hover\:bg-brand-hover:hover {
       background-color: var(--brand-hover);
     }
+    .hover\:bg-brand\/10:hover {
+      background-color: var(--brand);
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:bg-brand\/10:hover {
+        background-color: color-mix(in oklab, var(--brand) 10%, transparent);
+      }
+    }
     .hover\:bg-danger-soft:hover {
       background-color: var(--danger-soft);
     }
@@ -1222,9 +1236,6 @@
   }
   .active\:scale-\[0\.97\]:active {
     scale: 0.97;
-  }
-  .active\:bg-surface-active:active {
-    background-color: var(--surface-active);
   }
   .disabled\:cursor-not-allowed:disabled {
     cursor: not-allowed;

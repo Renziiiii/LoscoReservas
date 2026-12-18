@@ -99,6 +99,47 @@ test.describe("barra de apps", () => {
     await expect(page.getByTestId("sidebar-user")).toContainText("Sin sesión");
   });
 
+  test("S15/S16: el sidebar se arrastra, colapsa a iconos y el engranaje vive junto al usuario", async ({ page }) => {
+    await mockDashboardApi(page, "valen");
+    await page.goto("/static/calendar/index.html");
+
+    const aside = page.locator("aside");
+    const manija = page.getByRole("separator", { name: "Redimensionar barra lateral" });
+    const caja = await manija.boundingBox();
+    const y = caja!.y + caja!.height / 2;
+
+    // S15: arrastre hacia la izquierda a ~140px → expandido con ese ancho.
+    await page.mouse.move(caja!.x + caja!.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(caja!.x + caja!.width / 2 - 84, y, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBe(140);
+    await expect(aside.getByText("Losco", { exact: true })).toBeVisible();
+
+    // S16: el engranaje vive en el pie del sidebar, a la izquierda de la
+    // caja de usuario (ya no flota abajo a la izquierda del viewport).
+    const gear = aside.getByRole("link", { name: "Configuración" });
+    const usuario = page.getByTestId("sidebar-user");
+    await expect(gear).toBeVisible();
+    await expect(gear).toHaveAttribute("href", "/settings");
+    const gearX = (await gear.boundingBox())!.x;
+    const usuarioX = (await usuario.boundingBox())!.x;
+    expect(gearX).toBeLessThan(usuarioX);
+
+    // Arrastrar por debajo del umbral → colapsa a la barrita de iconos.
+    const caja2 = await manija.boundingBox();
+    await page.mouse.move(caja2!.x + caja2!.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(caja2!.x + caja2!.width / 2 - 160, y, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.round((await aside.boundingBox())!.width)).toBeLessThan(80);
+    await expect(aside.getByText("Losco", { exact: true })).toBeHidden();
+
+    // S9: el ancho y el estado quedan tras recargar.
+    await page.reload();
+    await expect.poll(async () => Math.round((await page.locator("aside").boundingBox())!.width)).toBeLessThan(80);
+  });
+
   test("Tareas: panel con selector de áreas sin pestañas de reservas, y volver restaura", async ({ page }) => {
     await mockDashboardApi(page, "cuqui");
     await page.goto("/static/calendar/index.html");
