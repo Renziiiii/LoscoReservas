@@ -627,10 +627,12 @@
           </p>
 
           <!-- S19: selector de áreas (chips con bullet + conteo) con el
-          mismo componente que Reservas — bordes rectos, divisor entre
-          chips y activo con tinte brand. -->
+          mismo componente que Reservas — copia exacta del filtro de
+          estados de ResumenDiario (tira losco-strip, chips individuales
+          con borde, activo con tinte brand, bullet 5px y conteo con
+          tabular-nums). Si no entran, se arrastran con la barra. -->
           <div
-            class="mt-3 inline-flex w-fit flex-wrap divide-x divide-line overflow-hidden rounded-none border border-line bg-surface-hover"
+            class="losco-strip mt-3 flex items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
             role="group"
             aria-label="Selector de áreas"
           >
@@ -638,9 +640,9 @@
               type="button"
               data-testid="area-chip-todas"
               aria-pressed={seleccionValida === null}
-              class="inline-flex h-6 items-center rounded-none px-2 text-[10px] font-bold {seleccionValida === null
-                ? 'bg-brand/10 text-brand-text'
-                : 'text-muted hover:bg-surface-active hover:text-fg'}"
+              class="rounded border px-2 py-1 text-[10px] font-bold {seleccionValida === null
+                ? 'border-brand/35 bg-brand/10 text-brand-text'
+                : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
               onclick={mostrarTodas}
             >Todas</button>
             {#each resumen as a (a.id)}
@@ -649,17 +651,17 @@
                 data-testid={`area-chip-${a.id}`}
                 data-area-chip
                 aria-pressed={areaChipActiva(a.id)}
-                class="inline-flex h-6 items-center gap-1.5 rounded-none px-2 text-[10px] font-medium {areaChipActiva(a.id)
-                  ? 'bg-brand/10 font-bold text-brand-text'
-                  : 'text-muted hover:bg-surface-active hover:text-fg'}"
+                class="rounded border px-2 py-1 text-[10px] font-medium {areaChipActiva(a.id)
+                  ? 'border-brand/35 bg-brand/10 text-brand-text'
+                  : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
                 onclick={() => alternarArea(a.id)}
               >
-                <span
+                <i
                   data-testid="area-bullet"
-                  class="h-1.5 w-1.5 shrink-0 rounded-full"
+                  class="mr-1 inline-block h-[5px] w-[5px] rounded-full align-middle"
                   style={`background: ${a.color}`}
-                ></span>
-                <span>{a.nombre} ({a.hechas}/{a.tareas.length})</span>
+                ></i>{a.nombre}
+                <span class="ml-0.5 tabular-nums opacity-60">({a.hechas}/{a.tareas.length})</span>
               </button>
             {/each}
           </div>

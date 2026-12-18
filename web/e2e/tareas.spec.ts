@@ -824,9 +824,13 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(btnSemana).toHaveClass(/border-brand\/35/);
     await expect(btnSemana).toHaveClass(/bg-brand\/10/);
     await expect(page.locator('[aria-label="Días laborables"]')).toHaveClass(/divide-x/);
-    await expect(page.locator('[aria-label="Selector de áreas"]')).toHaveClass(/divide-x/);
+    // El selector de áreas es la tira de Reservas (losco-strip con chips
+    // individuales), no la variante con divisores.
+    await expect(page.locator('[aria-label="Selector de áreas"]')).toHaveClass(/losco-strip/);
+    await expect(page.locator('[aria-label="Selector de áreas"]')).toHaveClass(/rounded/);
     expect(await chipHoy.evaluate((el) => getComputedStyle(el).borderRadius)).toBe("0px");
-    expect(await chip(page, "1").evaluate((el) => getComputedStyle(el).borderRadius)).toBe("0px");
+    // El chip de área es idéntico al de Reservas: 4px de radio.
+    expect(await chip(page, "1").evaluate((el) => getComputedStyle(el).borderRadius)).toBe("4px");
 
     // S21.1: flechas ‹ › con el mismo botón bordeado que Reservas.
     const semanaSiguiente = page.getByRole("button", { name: "Semana siguiente" });
