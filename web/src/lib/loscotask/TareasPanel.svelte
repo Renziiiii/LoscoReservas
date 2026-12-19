@@ -568,7 +568,12 @@
       .filter((t) =>
         soloPendientes
           ? ocurre(t.rrule, fecha) && !estaHecha(t, fecha)
-          : true,
+          : // Por día: sólo las tareas que ocurren ese día, igual que los
+            // contadores de los chips. En modo edición se muestra la lista
+            // completa para poder configurar recurrencias de otros días.
+            modo === "dia" && !editable
+            ? ocurre(t.rrule, fecha)
+            : true,
       );
   }
 

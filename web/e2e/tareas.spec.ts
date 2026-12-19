@@ -1287,6 +1287,46 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(tarea(page, "201").locator('[data-date="2027-03-31"]')).toBeVisible();
   });
 
+  test("Por día: las tareas que no ocurren ese día no aparecen en la planilla", async ({ page }) => {
+    const areas: AreaApi[] = [
+      {
+        id: 10,
+        nombre: "Agenda",
+        color: "#e54666",
+        orden: 0,
+        tareas: [
+          { id: 301, area_id: 10, nombre: "Diaria", resp: null, orden: 0 },
+          {
+            id: 302,
+            area_id: 10,
+            nombre: "Solo sábados",
+            resp: null,
+            orden: 1,
+            rrule: "FREQ=WEEKLY;BYDAY=SA;DTSTART=2026-12-01",
+          },
+        ],
+      },
+    ];
+    // HOY = viernes 18/12/2026: la semanal BYDAY=SA no ocurre.
+    await openTareas(page, "cuqui", { tareas: { areas } });
+    await page.getByTestId("modo-dia").click();
+
+    await expect(tarea(page, "301")).toBeVisible();
+    await expect(tarea(page, "302")).toHaveCount(0);
+    // El contador ya filtraba por ocurrencia: ahora la planilla coincide.
+    await expect(page.getByTestId("global-tareas")).toContainText("0/1 tareas");
+
+    // En su día (sábado) reaparece con su checkbox.
+    await page.getByRole("button", { name: "Día siguiente" }).click();
+    await expect(tarea(page, "302")).toBeVisible();
+    await expect(tarea(page, "302").locator('[data-date="2026-12-19"]')).toBeVisible();
+
+    // Y el domingo vuelve a desaparecer.
+    await page.getByRole("button", { name: "Día siguiente" }).click();
+    await expect(tarea(page, "302")).toHaveCount(0);
+    await expect(tarea(page, "301")).toBeVisible();
+  });
+
   test("S28: expandir una tarea permite configurar Semanal y guarda RRULE con DTSTART", async ({ page }) => {
     const api = await openTareas(page, "cuqui", {
       isAdmin: true,
