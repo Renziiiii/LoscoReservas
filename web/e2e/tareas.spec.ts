@@ -521,6 +521,28 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(labels).toHaveAttribute("title", HOY);
   });
 
+
+  test("L12: clic en Tareas del sidebar sale del modo edición y vuelve al dashboard", async ({ page }) => {
+    await openTareas(page, "cuqui", {
+      isAdmin: true,
+      tareas: { areas: AREAS_API },
+    });
+
+    // Entrar a modo edición desde el submenú.
+    await activarEdicion(page);
+    await expect(page.getByRole("button", { name: "Crear nueva área" }).first()).toBeVisible();
+
+    // Clic en el item Tareas del sidebar: vuelve al dashboard normal.
+    await page.locator("aside").getByRole("button", { name: "Tareas", exact: true }).click();
+    await expect(page.getByRole("button", { name: /Editar listado/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(page.getByRole("button", { name: "Crear nueva área" })).toHaveCount(0);
+    // El panel sigue en la app Tareas (Semana heading visible).
+    await expect(page.getByRole("heading", { name: /Semana|Viernes|Sábado|Domingo|Lunes|Martes|Miércoles|Jueves/ })).toBeVisible();
+  });
+
   test("L11: el botón Hoy vuelve al período de la fecha actual", async ({ page }) => {
     await openTareas(page);
 

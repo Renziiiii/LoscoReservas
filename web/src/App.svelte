@@ -154,6 +154,12 @@
     window.addEventListener("pointermove", mover);
     window.addEventListener("pointerup", soltar);
   }
+  /** L12: volver a Tareas desde el sidebar SIEMPRE muestra el dashboard
+   * normal: si había modo edición (configuración) activo, sale de él. */
+  function irATareasDashboard() {
+    editandoTareas = false;
+    recordarApp("tareas");
+  }
   function recordarApp(nueva: App) {
     app = nueva;
     try {
@@ -560,7 +566,7 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
             class="flex h-8 items-center gap-2 rounded-lg text-sm {sidebarCollapsed ? 'w-8 justify-center px-0' : 'min-w-0 flex-1 px-2'} {app === a.id
               ? 'bg-surface-active font-medium text-fg'
               : 'text-muted hover:bg-surface-hover hover:text-fg'}"
-            onclick={() => recordarApp(a.id)}
+            onclick={() => (a.id === "tareas" ? irATareasDashboard() : recordarApp(a.id))}
           >
             {#if a.id === "reservas"}
               <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v2.25M17 3v2.25M3.75 9h16.5M5.25 5.25h13.5a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-12a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
