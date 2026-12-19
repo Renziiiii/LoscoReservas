@@ -203,6 +203,10 @@
     // L11: el filtro de encargado también vive por usuario.
     const enc = leer(claveEncargado(suf));
     encargadoFiltro = typeof enc === "string" && enc ? enc : null;
+
+    // L12: la vista (Por día/Por semana) se recuerda por usuario.
+    const v = leer(claveModo(suf));
+    modo = v === "dia" ? "dia" : "semana";
   }
 
   // Cargar al montar y cada vez que llega/cambia el username de la sesión.
@@ -470,6 +474,8 @@
   function elegirModo(nuevo: Modo): void {
     if (nuevo === "mes") return;
     modo = nuevo;
+    // S9: la vista elegida es una preferencia por usuario.
+    guardar(claveModo(), nuevo);
   }
 
   function irADia(iso: string): void {
@@ -576,6 +582,9 @@
 
   function claveEncargado(s = sufijo()): string {
     return `losco.tareas.encargado.${s}`;
+  }
+  function claveModo(s = sufijo()): string {
+    return `losco.tareas.modo.${s}`;
   }
   function elegirEncargado(nombre: string): void {
     encargadoFiltro = nombre || null;

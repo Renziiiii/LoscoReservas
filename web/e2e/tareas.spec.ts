@@ -927,6 +927,25 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(tarea(page, "101")).toBeVisible();
   });
 
+  test("S9/L12: la vista (Por día/Por semana) persiste por usuario tras recargar", async ({ page }) => {
+    await openTareas(page, "cuqui", { tareas: { areas: AREAS_API } });
+
+    // Semana por defecto; cambiar a Por día y recargar lo conserva.
+    await page.getByTestId("modo-semana").click();
+    await expect(page.getByTestId("modo-semana")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("modo-dia").click();
+    await expect(page.getByTestId("modo-dia")).toHaveAttribute("aria-pressed", "true");
+
+    await page.reload();
+    await expect(page.getByTestId("modo-dia")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("modo-semana")).not.toHaveAttribute("aria-pressed", "true");
+
+    // Otro usuario arranca con el default (semana).
+    const api = await openTareas(page, "otro", { tareas: { areas: AREAS_API } });
+    await expect(page.getByTestId("modo-semana")).toHaveAttribute("aria-pressed", "true");
+    void api;
+  });
+
   /** Mock del prototipo: 5 áreas, 42 tareas y 12 checks en HOY
    * (Caja 5, Salón PB 3, Ambiente 4), como la semilla del backend. */
   function prototipoSeed(): { areas: AreaApi[]; checks: CheckApi[] } {
