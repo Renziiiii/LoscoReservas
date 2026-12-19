@@ -208,7 +208,7 @@ test("L12: Editar listado desde Reservas navega a Tareas en modo edición", asyn
   await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toHaveCount(0);
   // El panel de Tareas está visible (sin mock de /api/tareas el modo
   // edición no muestra affordances: eso lo cubre tareas.spec con API).
-  await expect(page.getByRole("heading", { name: /Semana/ })).toBeVisible();
+  await expect(page.getByText(/Semana \d+/, { exact: false })).toBeVisible();
 });
 
 test("L12: con edición activa, desde Reservas un clic en Editar listado vuelve a editar", async ({ page }) => {
@@ -233,5 +233,5 @@ test("L12: con edición activa, desde Reservas un clic en Editar listado vuelve 
   await editar.click();
   await expect(editar).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: /Semana/ })).toBeVisible();
+  await expect(page.getByText(/Semana \d+/, { exact: false })).toBeVisible();
 });

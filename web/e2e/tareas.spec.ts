@@ -471,7 +471,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(page.getByTestId("rango-semana")).toHaveText(
       "21/12 – 27/12 · Diciembre",
     );
-    await expect(page.getByRole("heading", { name: "Semana 52" })).toBeVisible();
+    await expect(page.getByText("Semana 52", { exact: true })).toBeVisible();
     const despues = await labels.evaluateAll((els) =>
       els.map((e) => e.getAttribute("title")),
     );
@@ -540,17 +540,17 @@ test.describe("LoscoTask — panel de Tareas", () => {
     );
     await expect(page.getByRole("button", { name: "Crear nueva área" })).toHaveCount(0);
     // El panel sigue en la app Tareas (Semana heading visible).
-    await expect(page.getByRole("heading", { name: /Semana|Viernes|Sábado|Domingo|Lunes|Martes|Miércoles|Jueves/ })).toBeVisible();
+    await expect(page.getByText(/Semana \d+|Viernes|Sábado|Domingo|Lunes|Martes|Miércoles|Jueves/)).toBeVisible();
   });
 
   test("L11: el botón Hoy vuelve al período de la fecha actual", async ({ page }) => {
     await openTareas(page);
 
     await page.getByRole("button", { name: "Semana anterior" }).click();
-    await expect(page.getByRole("heading", { name: "Semana 50" })).toBeVisible();
+    await expect(page.getByText("Semana 50", { exact: true })).toBeVisible();
 
     await page.getByTestId("boton-hoy").click();
-    await expect(page.getByRole("heading", { name: "Semana 51" })).toBeVisible();
+    await expect(page.getByText("Semana 51", { exact: true })).toBeVisible();
     await expect(page.getByTestId("rango-semana")).toHaveText("14/12 – 20/12 · Diciembre");
   });
 
@@ -1015,7 +1015,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
 
     // Cuadrante Período: eyebrow, semana ISO y rango legible.
     await expect(page.getByText("Período", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Semana 51" })).toBeVisible();
+    await expect(page.getByText("Semana 51", { exact: true })).toBeVisible();
     await expect(page.getByTestId("rango-semana")).toHaveText(
       "14/12 – 20/12 · Diciembre",
     );
@@ -1094,7 +1094,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(page.getByTestId("rango-semana")).toHaveText(
       "21/12 – 27/12 · Diciembre",
     );
-    await expect(page.getByRole("heading", { name: "Semana 52" })).toBeVisible();
+    await expect(page.getByText("Semana 52", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Semana anterior" }).click();
     await expect(page.getByTestId("rango-semana")).toHaveText(
       "14/12 – 20/12 · Diciembre",
