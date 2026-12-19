@@ -479,11 +479,6 @@
     onElegirModo(nuevo);
   }
 
-  function irADia(iso: string): void {
-    fecha = iso;
-    elegirModo("dia");
-  }
-
   // --- contadores por área (checks del día del período) ---
 
   let resumen = $derived.by(() =>
@@ -798,29 +793,9 @@
           </div>
 
           <!-- L15: el selector de modo vive en el HEADER (App.svelte),
-          como las pestañas de Reservas; el panel conserva los chips de
-          días (sólo en Por semana) y el resto del cuadrante. -->
-          {#if modo === "semana"}
-            <div
-              class="losco-strip mt-3 flex w-fit items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
-              role="group"
-              aria-label="Días laborables"
-            >
-              {#each chipsSemana as d (d.iso)}
-                <button
-                  type="button"
-                  data-testid={`dia-chip-${d.iso}`}
-                  data-dia-chip
-                  data-date={d.iso}
-                  aria-pressed={d.iso === fecha}
-                  class="rounded border px-2 py-1 text-[10px] font-medium {d.iso === fecha
-                    ? 'border-brand/35 bg-brand/10 font-bold text-brand-text'
-                    : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
-                  onclick={() => irADia(d.iso)}
-                >{d.etiqueta}</button>
-              {/each}
-            </div>
-          {/if}
+          como las pestañas de Reservas. Los chips de días se sacaron de
+          Por semana: el salto directo al día se hace con el modo Por día
+          y las flechas ‹ ›. -->
         </div>
 
         <!-- Tareas por área (L11: flex-col con los chips y la barra al

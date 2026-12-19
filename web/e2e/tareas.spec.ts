@@ -490,35 +490,24 @@ test.describe("LoscoTask — panel de Tareas", () => {
       tarea(page, "spb-4").locator(`[data-date="${HOY}"]`),
     ).toHaveAttribute("aria-checked", "true");
 
-    // Un chip de día pasa a Por día con una sola columna para esa fecha.
-    await page.locator('[data-dia-chip][data-date="2026-12-17"]').click();
+    // Los chips de días ya no existen (se sacaron de Por semana): el
+    // salto directo al día se hace con el selector de modo + ‹ ›.
+    await expect(page.locator('[aria-label="Días laborables"]')).toHaveCount(0);
+    await expect(page.locator("[data-dia-chip]")).toHaveCount(0);
+
+    // En día, › mueve un solo día (desde Friday HOY: Vie → Sáb → Vie).
+    await page.getByTestId("modo-dia").click();
     await expect(page.getByTestId("modo-dia")).toHaveAttribute("aria-pressed", "true");
     await expect(labels).toHaveCount(1);
-    await expect(labels).toHaveText("Jue");
-    await expect(labels).toHaveAttribute("title", "2026-12-17");
-    const marcadoJue = await page
-      .locator('[data-testid="task-caja-1"] [data-periodo="true"]')
-      .getAttribute("data-date");
-    expect(marcadoJue).toBe("2026-12-17");
-
-    // En día, › mueve un solo día.
-    await page.getByRole("button", { name: "Día siguiente" }).click();
-    await expect(labels).toHaveText("Vie");
     await expect(labels).toHaveAttribute("title", HOY);
     await expect(
       tarea(page, "spb-4").locator(`[data-date="${HOY}"]`),
     ).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("button", { name: "Día siguiente" }).click();
+    await expect(labels).toHaveAttribute("title", "2026-12-19");
     await page.getByRole("button", { name: "Día anterior" }).click();
-    await expect(labels).toHaveAttribute("title", "2026-12-17");
-
-    // El chip de día elige la fecha directa, pero los chips SÓLO existen
-    // en Por semana (L7): se vuelve a Por semana y desde ahí salta.
-    await page.getByTestId("modo-semana").click();
-    await expect(labels).toHaveCount(5);
-    await page.locator(`[data-dia-chip][data-date="${HOY}"]`).click();
-    await expect(page.getByTestId("modo-dia")).toHaveAttribute("aria-pressed", "true");
-    await expect(labels).toHaveText("Vie");
     await expect(labels).toHaveAttribute("title", HOY);
+    await expect(labels).toHaveText("Vie");
   });
 
 
@@ -1052,26 +1041,27 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(btnMes).toBeDisabled();
     await expect(btnMes).toHaveAttribute("title", "Próximamente");
 
-    // Chips de días: los 5 días laborables Mié–Dom; hoy (Vie) destacado.
+    // Los chips de días se sacaron de Por semana: ya no hay strip.
     const chipsDia = page.locator("[data-dia-chip]");
-    await expect(chipsDia).toHaveCount(5);
-    expect(await chipsDia.allTextContents()).toEqual(["Mié", "Jue", "Vie", "Sáb", "Dom"]);
-    const chipHoy = page.locator(`[data-dia-chip][data-date="${HOY}"]`);
-    await expect(chipHoy).toHaveAttribute("aria-pressed", "true");
-    await expect(chipHoy).toHaveClass(/bg-brand\/10/);
+    await expect(chipsDia).toHaveCount(0);
+    await expect(page.locator('[aria-label="Días laborables"]')).toHaveCount(0);
 
     // S17/S18/S19 (L9): modo, días y áreas usan la tira de Reservas
     // (losco-strip con chips individuales redondeados, activo con brand).
-    await expect(btnSemana).toHaveClass(/border-brand\/35/);
-    await expect(btnSemana).toHaveClass(/bg-brand\/10/);
-    await expect(page.locator('[aria-label="Días laborables"]')).toHaveClass(/losco-strip/);
-    await expect(page.locator('[aria-label="Días laborables"]')).toHaveClass(/rounded/);
+    // El selector de modo es idéntico al tablist de Vistas de Reservas:
+    // tira con fondo bg-surface, pestañas sin borde y activa con
+    // bg-brand-soft (antes usaba el estilo de chips con borde).
+    await expect(btnSemana).toHaveClass(/bg-brand-soft/);
+    await expect(btnSemana).not.toHaveClass(/border-brand/);
+    await expect(btnSemana).not.toHaveClass(/text-\[10px\]/);
+    await expect(page.locator('[aria-label="Modo de período"]')).toHaveClass(
+      /bg-surface(?!-)/,
+    );
     // El selector de áreas es la tira de Reservas (losco-strip con chips
     // individuales), no la variante con divisores.
     await expect(page.locator('[aria-label="Selector de áreas"]')).toHaveClass(/losco-strip/);
     await expect(page.locator('[aria-label="Selector de áreas"]')).toHaveClass(/rounded/);
-    // Los chips de día también son 4px, como los de Reservas.
-    expect(await chipHoy.evaluate((el) => getComputedStyle(el).borderRadius)).toBe("4px");
+
     // El chip de área es idéntico al de Reservas: 4px de radio.
     expect(await chip(page, "1").evaluate((el) => getComputedStyle(el).borderRadius)).toBe("4px");
 
@@ -1123,8 +1113,8 @@ test.describe("LoscoTask — panel de Tareas", () => {
       "14/12 – 20/12 · Diciembre",
     );
 
-    // Clic en un chip de día cambia a Por día: 1 columna y 12/42.
-    await chipHoy.click();
+    // Cambiar a Por día: 1 columna y 12/42.
+    await btnDia.click();
     await expect(btnDia).toHaveAttribute("aria-pressed", "true");
     await expect(btnSemana).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByTestId("global-tareas")).toContainText("12/42 tareas");
