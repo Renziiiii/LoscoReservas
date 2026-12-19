@@ -183,3 +183,24 @@ test.describe("barra de apps", () => {
     );
   });
 });
+
+test("L12: Editar listado desde Reservas navega a Tareas en modo edición", async ({ page }) => {
+  await mockDashboardApi(page, "cuqui");
+  await page.route("**/api/auth/me*", (route) =>
+    route.fulfill({ json: { username: "cuqui", is_admin: true } }),
+  );
+  await page.goto("/static/calendar/index.html");
+
+  // Arranca en Reservas; expandir el submenú de Tareas y entrar a editar.
+  await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toBeVisible();
+  const tareasBtn = page.locator("aside").getByRole("button", { name: "Tareas", exact: true });
+  await tareasBtn.click();
+  const editar = page.getByTestId("sidebar-editar-listado");
+  await expect(editar).toBeEnabled();
+  await editar.click();
+
+  // Navega a la app Tareas CON el modo edición activo.
+  await expect(editar).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Crear nueva área" }).first()).toBeVisible();
+});

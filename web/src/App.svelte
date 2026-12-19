@@ -607,7 +607,11 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
               disabled={!esAdmin}
               title={esAdmin ? "Editar áreas y tareas" : "Solo administradores"}
               onclick={() => {
-                if (esAdmin) editandoTareas = !editandoTareas;
+                if (!esAdmin) return;
+                editandoTareas = !editandoTareas;
+                // L12: al activar el modo desde otra app, navega a Tareas
+                // (el estado ya no cambia a ciegas desde Reservas).
+                if (editandoTareas && app !== "tareas") recordarApp("tareas");
               }}
               class="flex h-8 items-center rounded-lg pl-8 pr-2 text-sm {esAdmin
                 ? editandoTareas
