@@ -185,9 +185,30 @@
   }
 
   let rruleResultado = $derived(construirRrule());
-  let resumenRrule = $derived(
-    freqSel === "DAILY" ? "Diaria" : (rruleResultado ?? "Diaria"),
-  );
+  /** L12: el resumen visible es legible, nunca la RRULE cruda (que sólo
+   * viaja en el PATCH). */
+  const NOMBRES_DIAS: Record<string, string> = {
+    MO: "Lunes",
+    TU: "Martes",
+    WE: "Miércoles",
+    TH: "Jueves",
+    FR: "Viernes",
+    SA: "Sábado",
+    SU: "Domingo",
+  };
+  let resumenRrule = $derived.by(() => {
+    if (freqSel === "DAILY") return "Diaria";
+    if (freqSel === "WEEKLY" || freqSel === "WEEKLY2") {
+      const ordenados = DIAS_SEMANA.map((d) => d.code).filter((c) =>
+        diasSel.includes(c),
+      );
+      const elegidos = ordenados.length > 0 ? ordenados : [codigoDiaSemana(periodo)];
+      const nombres = elegidos.map((c) => NOMBRES_DIAS[c] ?? c).join(", ");
+      return freqSel === "WEEKLY2" ? `Cada 2 semanas · ${nombres}` : `Semanal · ${nombres}`;
+    }
+    const dia = Math.min(31, Math.max(1, Math.trunc(Number(diaMes) || 1)));
+    return freqSel === "MONTHLY" ? `Mensual · día ${dia}` : `Anual · día ${dia}`;
+  });
 
   async function confirmarRecurrencia(event?: SubmitEvent): Promise<void> {
     event?.preventDefault();

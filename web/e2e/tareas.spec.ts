@@ -1251,12 +1251,12 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await selectFreq.selectOption("MONTHLY");
     await expect(fila.getByLabel("Día del mes de Abrir caja")).toHaveValue("18");
     await expect(fila.getByTestId("rrule-resumen")).toHaveText(
-      "FREQ=MONTHLY;BYMONTHDAY=18;DTSTART=2026-12-18",
+      "Mensual · día 18",
     );
     await selectFreq.selectOption("YEARLY");
     await expect(fila.getByLabel("Día del mes de Abrir caja")).toHaveValue("18");
     await expect(fila.getByTestId("rrule-resumen")).toHaveText(
-      "FREQ=YEARLY;BYMONTHDAY=18;DTSTART=2026-12-18",
+      "Anual · día 18",
     );
 
     // Semanal: checkboxes de días con el día actual (viernes) por defecto.
@@ -1266,7 +1266,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(dias.getByRole("checkbox", { name: "Sábado" })).not.toBeChecked();
     await dias.getByRole("checkbox", { name: "Sábado" }).check();
     await expect(fila.getByTestId("rrule-resumen")).toHaveText(
-      "FREQ=WEEKLY;BYDAY=FR,SA;DTSTART=2026-12-18",
+      "Semanal · Viernes, Sábado",
     );
 
     // Escape cancela sin PATCH.
@@ -1283,7 +1283,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await dias2.getByRole("checkbox", { name: "Viernes" }).uncheck();
     await dias2.getByRole("checkbox", { name: "Sábado" }).check();
     await expect(fila.getByTestId("rrule-resumen")).toHaveText(
-      "FREQ=WEEKLY;BYDAY=SA;DTSTART=2026-12-18",
+      "Semanal · Sábado",
     );
     await fila.getByRole("button", { name: "Guardar recurrencia de Abrir caja" }).click();
 
