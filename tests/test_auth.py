@@ -87,3 +87,13 @@ def test_me_returns_is_admin_true_for_admin(tmp_path):
         response = client.get("/api/auth/me")
         assert response.status_code == 200
         assert response.json() == {"username": "valen", "is_admin": True}
+
+
+def test_login_page_brand_is_losco_only(client):
+    """L14: la marca del login es sólo «Losco» — el título y el h1 no
+    mencionan Reservas."""
+    response = client.get("/login")
+    assert response.status_code == 200
+    html = response.text
+    assert "Ingresar — Losco" in html
+    assert "Reservas" not in html
