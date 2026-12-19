@@ -210,3 +210,28 @@ test("L12: Editar listado desde Reservas navega a Tareas en modo edición", asyn
   // edición no muestra affordances: eso lo cubre tareas.spec con API).
   await expect(page.getByRole("heading", { name: /Semana/ })).toBeVisible();
 });
+
+test("L12: con edición activa, desde Reservas un clic en Editar listado vuelve a editar", async ({ page }) => {
+  await mockDashboardApi(page, "cuqui");
+  await page.route("**/api/auth/me*", (route) =>
+    route.fulfill({ json: { username: "cuqui", is_admin: true } }),
+  );
+  await page.goto("/static/calendar/index.html");
+
+  // Entra a edición en Tareas, luego se va a Reservas.
+  const toggle = page.getByTestId("sidebar-tareas-toggle");
+  await toggle.click();
+  await page.getByTestId("sidebar-editar-listado").click();
+  await expect(page.getByTestId("sidebar-editar-listado")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Reservas", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toBeVisible();
+
+  // El estado marcado refleja la PANTALLA: en Reservas se ve sin marcar,
+  // y un único clic lleva de vuelta a la pantalla de edición.
+  const editar = page.getByTestId("sidebar-editar-listado");
+  await expect(editar).toHaveAttribute("aria-pressed", "false");
+  await editar.click();
+  await expect(editar).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "Detalles de cada reserva" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Semana/ })).toBeVisible();
+});

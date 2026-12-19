@@ -160,6 +160,9 @@
     editandoTareas = false;
     recordarApp("tareas");
   }
+  /** "Estás en la pantalla de edición": marca el submenú y decide qué
+   * hace el clic (marcado = salir; sin marcar = entrar y navegar). */
+  let enEdicionTareas = $derived(app === "tareas" && editandoTareas);
   function recordarApp(nueva: App) {
     app = nueva;
     try {
@@ -600,21 +603,27 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
         </div>
         {#if a.id === "tareas" && !sidebarCollapsed && submenuTareas}
           <div class="mt-0.5 flex flex-col gap-0.5" data-testid="submenu-tareas">
+            <!-- L12: el estado marcado es "estás en la pantalla de
+            edición" (enEdicionTareas, derivado en el script), no un
+            booleano suelto — así un clic siempre hace lo que la vista
+            promete (marcado: salir; sin marcar: entrar). -->
             <button
               type="button"
               data-testid="sidebar-editar-listado"
-              aria-pressed={editandoTareas}
+              aria-pressed={enEdicionTareas}
               disabled={!esAdmin}
               title={esAdmin ? "Editar áreas y tareas" : "Solo administradores"}
               onclick={() => {
                 if (!esAdmin) return;
-                editandoTareas = !editandoTareas;
-                // L12: al activar el modo desde otra app, navega a Tareas
-                // (el estado ya no cambia a ciegas desde Reservas).
-                if (editandoTareas && app !== "tareas") recordarApp("tareas");
+                if (enEdicionTareas) {
+                  editandoTareas = false;
+                } else {
+                  editandoTareas = true;
+                  if (app !== "tareas") recordarApp("tareas");
+                }
               }}
               class="flex h-8 items-center rounded-lg pl-8 pr-2 text-sm {esAdmin
-                ? editandoTareas
+                ? enEdicionTareas
                   ? 'bg-brand/10 font-medium text-brand-text hover:bg-brand/20'
                   : 'text-muted hover:bg-surface-hover hover:text-fg'
                 : 'cursor-not-allowed text-faint opacity-60'}"
