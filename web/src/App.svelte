@@ -163,6 +163,32 @@
   /** "Estás en la pantalla de edición": marca el submenú y decide qué
    * hace el clic (marcado = salir; sin marcar = entrar y navegar). */
   let enEdicionTareas = $derived(app === "tareas" && editandoTareas);
+
+  // --- L15: el modo de la planilla de Tareas vive en el header ---
+
+  type ModoTareas = "dia" | "semana" | "mes";
+  let modoTareas = $state<ModoTareas>("semana");
+  // Carga por usuario (S9): al iniciar sesión se restaura su vista.
+  $effect(() => {
+    const suf = usuario ?? "anon";
+    let v: unknown = null;
+    try {
+      const raw = localStorage.getItem(`losco.tareas.modo.${suf}`);
+      v = raw ? JSON.parse(raw) : null;
+    } catch {
+      v = null;
+    }
+    modoTareas = v === "dia" ? "dia" : "semana";
+  });
+  function elegirModoTareas(nuevo: ModoTareas) {
+    if (nuevo === "mes") return;
+    modoTareas = nuevo;
+    try {
+      localStorage.setItem(`losco.tareas.modo.${usuario ?? "anon"}`, JSON.stringify(nuevo));
+    } catch {
+      // sin persistencia disponible: el modo cambia igual
+    }
+  }
   function recordarApp(nueva: App) {
     app = nueva;
     try {
@@ -696,6 +722,41 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
       >{v.label}</button>
     {/each}
   </nav>
+  {:else if app === "tareas"}
+  <!-- L15: el modo de la planilla de Tareas vive en el header, como el
+  selector de vistas de Reservas (misma tira losco-strip; Por mes
+  deshabilitado hasta su slice). -->
+  <div
+    class="losco-strip ml-1 inline-flex w-fit items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
+    role="group"
+    aria-label="Modo de período"
+  >
+    <button
+      type="button"
+      data-testid="modo-dia"
+      aria-pressed={modoTareas === "dia"}
+      onclick={() => elegirModoTareas("dia")}
+      class="rounded border px-2 py-1 text-[10px] font-bold {modoTareas === "dia"
+        ? 'border-brand/35 bg-brand/10 text-brand-text'
+        : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
+    >Por día</button>
+    <button
+      type="button"
+      data-testid="modo-semana"
+      aria-pressed={modoTareas === "semana"}
+      onclick={() => elegirModoTareas("semana")}
+      class="rounded border px-2 py-1 text-[10px] font-bold {modoTareas === "semana"
+        ? 'border-brand/35 bg-brand/10 text-brand-text'
+        : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
+    >Por semana</button>
+    <button
+      type="button"
+      data-testid="modo-mes"
+      disabled
+      title="Próximamente"
+      class="cursor-not-allowed rounded border border-transparent px-2 py-1 text-[10px] font-bold text-faint opacity-60"
+    >Por mes</button>
+  </div>
   {/if}
 </header>
 
@@ -749,6 +810,8 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
       onToggleEdicion={() => {
         if (esAdmin) editandoTareas = !editandoTareas;
       }}
+      modo={modoTareas}
+      onElegirModo={elegirModoTareas}
     />
   </main>
 {/if}

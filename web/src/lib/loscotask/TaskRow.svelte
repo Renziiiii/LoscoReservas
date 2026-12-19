@@ -248,9 +248,10 @@
   }}
 />
 
-<div data-testid={`task-${tarea.id}`}>
+<div>
   <div
-    class="grid min-h-11 items-center gap-3 px-4 py-2"
+    data-testid={`task-${tarea.id}`}
+    class="grid min-h-11 items-center gap-3 pl-10 pr-4 py-2"
     style={`grid-template-columns: ${columnas}`}
   >
     <div class="min-w-0">

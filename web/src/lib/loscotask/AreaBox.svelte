@@ -329,6 +329,8 @@
             class="px-4 py-2 text-xs font-medium text-muted"
           >{g.label}</div>
           {#each g.tareas as t (t.id)}
+            <!-- L15: las filas quedan más indentadas que el sub-encabezado
+            para distinguirse de las categorías (Diarias/Semanales/…). -->
             <TaskRow
               tarea={t}
               {dias}

@@ -25,12 +25,18 @@
     isAdmin?: boolean;
     editando?: boolean;
     onToggleEdicion?: () => void;
+    /** L15: el modo lo posee App (el selector vive en el header); el
+     * panel lo recibe y avisa los cambios. */
+    modo: Modo;
+    onElegirModo?: (m: Modo) => void;
   }
   let {
     usuario,
     isAdmin = false,
     editando = false,
     onToggleEdicion = () => {},
+    modo,
+    onElegirModo = () => {},
   }: Props = $props();
 
   function pad(n: number): string {
@@ -106,7 +112,6 @@
   }
 
   let fecha = $state(hoyISO());
-  let modo = $state<Modo>("semana");
   /** null = "Todas" (sin filtro); array = sólo esas áreas visibles. */
   let seleccion = $state<string[] | null>(null);
   let colapsadas = $state<string[]>([]);
@@ -204,9 +209,6 @@
     const enc = leer(claveEncargado(suf));
     encargadoFiltro = typeof enc === "string" && enc ? enc : null;
 
-    // L12: la vista (Por día/Por semana) se recuerda por usuario.
-    const v = leer(claveModo(suf));
-    modo = v === "dia" ? "dia" : "semana";
   }
 
   // Cargar al montar y cada vez que llega/cambia el username de la sesión.
@@ -473,14 +475,13 @@
 
   function elegirModo(nuevo: Modo): void {
     if (nuevo === "mes") return;
-    modo = nuevo;
-    // S9: la vista elegida es una preferencia por usuario.
-    guardar(claveModo(), nuevo);
+    // L15: el estado y la persistencia viven en App (header).
+    onElegirModo(nuevo);
   }
 
   function irADia(iso: string): void {
     fecha = iso;
-    modo = "dia";
+    elegirModo("dia");
   }
 
   // --- contadores por área (checks del día del período) ---
@@ -583,9 +584,7 @@
   function claveEncargado(s = sufijo()): string {
     return `losco.tareas.encargado.${s}`;
   }
-  function claveModo(s = sufijo()): string {
-    return `losco.tareas.modo.${s}`;
-  }
+
   function elegirEncargado(nombre: string): void {
     encargadoFiltro = nombre || null;
     guardar(claveEncargado(), encargadoFiltro ?? "");
@@ -793,44 +792,9 @@
             </div>
           </div>
 
-          <!-- S18/L9: selector de modo — copia exacta del filtro de
-          estados de ResumenDiario (tira losco-strip, chips individuales
-          con borde, activo con tinte brand). -->
-          <div
-            class="losco-strip mt-4 inline-flex w-fit items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"
-            role="group"
-            aria-label="Modo de período"
-          >
-            <button
-              type="button"
-              data-testid="modo-dia"
-              aria-pressed={modo === "dia"}
-              onclick={() => elegirModo("dia")}
-              class="rounded border px-2 py-1 text-[10px] font-bold {modo === "dia"
-                ? 'border-brand/35 bg-brand/10 text-brand-text'
-                : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
-            >Por día</button>
-            <button
-              type="button"
-              data-testid="modo-semana"
-              aria-pressed={modo === "semana"}
-              onclick={() => elegirModo("semana")}
-              class="rounded border px-2 py-1 text-[10px] font-bold {modo === "semana"
-                ? 'border-brand/35 bg-brand/10 text-brand-text'
-                : 'border-transparent text-muted hover:bg-surface-active hover:text-fg'}"
-            >Por semana</button>
-            <button
-              type="button"
-              data-testid="modo-mes"
-              disabled
-              title="Próximamente"
-              class="cursor-not-allowed rounded border border-transparent px-2 py-1 text-[10px] font-bold text-faint opacity-60"
-            >Por mes</button>
-          </div>
-
-          <!-- L9: los chips de días van DEBAJO del selector de modo, SÓLO
-          se ven en Por semana, y usan el mismo chip de Reservas (redon
-          deado con borde, activo con tinte brand). -->
+          <!-- L15: el selector de modo vive en el HEADER (App.svelte),
+          como las pestañas de Reservas; el panel conserva los chips de
+          días (sólo en Por semana) y el resto del cuadrante. -->
           {#if modo === "semana"}
             <div
               class="losco-strip mt-3 flex w-fit items-center gap-0.5 rounded border border-line bg-surface-hover p-0.5"

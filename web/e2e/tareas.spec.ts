@@ -543,6 +543,29 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(page.getByText(/Semana \d+|Viernes|Sábado|Domingo|Lunes|Martes|Miércoles|Jueves/)).toBeVisible();
   });
 
+  test("L15: el selector de modo vive en el header y las tareas quedan más indentadas", async ({ page }) => {
+    await openTareas(page);
+
+    // El control de modo está dentro del header (banner), como las
+    // pestañas de Reservas, y ya no dentro del panel.
+    await expect(page.getByRole("banner").getByTestId("modo-semana")).toBeVisible();
+    await expect(page.locator("main").getByTestId("modo-semana")).toHaveCount(0);
+
+    // Separación: la fila de tarea tiene más padding izquierdo que el
+    // sub-encabezado de su grupo (Diarias/Semanales/…).
+    const plTarea = await tarea(page, "caja-1").evaluate(
+      (el) => getComputedStyle(el).paddingLeft,
+    );
+    const plGrupo = await page
+      .getByTestId("area-box-caja").getByTestId("grupo-diarias")
+      .evaluate((el) => getComputedStyle(el).paddingLeft);
+    expect(parseFloat(plTarea)).toBeGreaterThan(parseFloat(plGrupo));
+
+    // El control del header cambia el modo de la planilla.
+    await page.getByTestId("modo-dia").click();
+    await expect(page.getByTestId("modo-dia")).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("L11: el botón Hoy vuelve al período de la fecha actual", async ({ page }) => {
     await openTareas(page);
 
@@ -1286,27 +1309,27 @@ test.describe("LoscoTask — panel de Tareas", () => {
     const panel = page.getByTestId("recurrencia-101");
     await expect(panel).toBeVisible();
 
-    const selectFreq = fila.getByLabel("Frecuencia de Abrir caja");
+    const selectFreq = panel.getByLabel("Frecuencia de Abrir caja");
     await expect(selectFreq).toHaveValue("DAILY");
     // Mensual/Anual toman el día del período por defecto.
     await selectFreq.selectOption("MONTHLY");
-    await expect(fila.getByLabel("Día del mes de Abrir caja")).toHaveValue("18");
-    await expect(fila.getByTestId("rrule-resumen")).toHaveText(
+    await expect(panel.getByLabel("Día del mes de Abrir caja")).toHaveValue("18");
+    await expect(panel.getByTestId("rrule-resumen")).toHaveText(
       "Mensual · día 18",
     );
     await selectFreq.selectOption("YEARLY");
-    await expect(fila.getByLabel("Día del mes de Abrir caja")).toHaveValue("18");
-    await expect(fila.getByTestId("rrule-resumen")).toHaveText(
+    await expect(panel.getByLabel("Día del mes de Abrir caja")).toHaveValue("18");
+    await expect(panel.getByTestId("rrule-resumen")).toHaveText(
       "Anual · día 18",
     );
 
     // Semanal: checkboxes de días con el día actual (viernes) por defecto.
     await selectFreq.selectOption("WEEKLY");
-    const dias = fila.getByRole("group", { name: "Días de la semana de Abrir caja" });
+    const dias = panel.getByRole("group", { name: "Días de la semana de Abrir caja" });
     await expect(dias.getByRole("checkbox", { name: "Viernes" })).toBeChecked();
     await expect(dias.getByRole("checkbox", { name: "Sábado" })).not.toBeChecked();
     await dias.getByRole("checkbox", { name: "Sábado" }).check();
-    await expect(fila.getByTestId("rrule-resumen")).toHaveText(
+    await expect(panel.getByTestId("rrule-resumen")).toHaveText(
       "Semanal · Viernes, Sábado",
     );
 
@@ -1319,14 +1342,14 @@ test.describe("LoscoTask — panel de Tareas", () => {
 
     // Reabrir, dejar sólo Sábado y confirmar.
     await fila.getByTestId("task-expand-101").click();
-    await fila.getByLabel("Frecuencia de Abrir caja").selectOption("WEEKLY");
-    const dias2 = fila.getByRole("group", { name: "Días de la semana de Abrir caja" });
+    await panel.getByLabel("Frecuencia de Abrir caja").selectOption("WEEKLY");
+    const dias2 = panel.getByRole("group", { name: "Días de la semana de Abrir caja" });
     await dias2.getByRole("checkbox", { name: "Viernes" }).uncheck();
     await dias2.getByRole("checkbox", { name: "Sábado" }).check();
-    await expect(fila.getByTestId("rrule-resumen")).toHaveText(
+    await expect(panel.getByTestId("rrule-resumen")).toHaveText(
       "Semanal · Sábado",
     );
-    await fila.getByRole("button", { name: "Guardar recurrencia de Abrir caja" }).click();
+    await panel.getByRole("button", { name: "Guardar recurrencia de Abrir caja" }).click();
 
     await expect
       .poll(
