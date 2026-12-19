@@ -6,6 +6,7 @@ export interface ApiTarea {
   nombre: string;
   resp: string | null;
   orden: number;
+  rrule: string | null;
 }
 
 export interface ApiArea {

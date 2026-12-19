@@ -18,12 +18,20 @@
     type ApiPersona,
   } from "./api";
   import AreaBox from "./AreaBox.svelte";
+  import { ocurre } from "./rrule";
 
   interface Props {
     usuario: string | null;
     isAdmin?: boolean;
+    editando?: boolean;
+    onToggleEdicion?: () => void;
   }
-  let { usuario, isAdmin = false }: Props = $props();
+  let {
+    usuario,
+    isAdmin = false,
+    editando = false,
+    onToggleEdicion = () => {},
+  }: Props = $props();
 
   function pad(n: number): string {
     return String(n).padStart(2, "0");
@@ -107,7 +115,6 @@
   /** Observaciones por tareaId (overrides por usuario). */
   let obs = $state<Record<string, string>>({});
   let soloPendientes = $state(false);
-  let editando = $state(false);
   let personas = $state<ApiPersona[]>([]);
   /** L11: filtro por encargado (resp); null = todos. Preferencia por usuario. */
   let encargadoFiltro = $state<string | null>(null);
@@ -217,6 +224,7 @@
         resp: t.resp,
         obs: "",
         diasHechos: 0,
+        rrule: t.rrule ?? null,
       })),
     };
   }
@@ -472,17 +480,21 @@
   // --- contadores por área (checks del día del período) ---
 
   let resumen = $derived.by(() =>
-    areasOrdenadas.map((a) => ({
-      ...a,
-      hechas: a.tareas.filter((t) => estaHecha(t, fecha)).length,
-    })),
+    areasOrdenadas.map((a) => {
+      const delDia = a.tareas.filter((t) => ocurre(t.rrule, fecha));
+      return {
+        ...a,
+        total: delDia.length,
+        hechas: delDia.filter((t) => estaHecha(t, fecha)).length,
+      };
+    }),
   );
   let resumenPeriodo = $derived.by(() =>
     areasOrdenadas.map((a) => {
       let hechas = 0;
       for (const t of a.tareas) {
         for (const d of dias) {
-          if (estaHecha(t, d.iso)) hechas++;
+          if (ocurre(t.rrule, d.iso) && estaHecha(t, d.iso)) hechas++;
         }
       }
       return { id: a.id, color: a.color, hechas };
@@ -493,9 +505,17 @@
     for (const area of resumenPeriodo) n += area.hechas;
     return n;
   });
-  let totalTareas = $derived(
-    areasOrdenadas.reduce((n, a) => n + a.tareas.length, 0) * dias.length,
-  );
+  let totalTareas = $derived.by(() => {
+    let n = 0;
+    for (const a of areasOrdenadas) {
+      for (const t of a.tareas) {
+        for (const d of dias) {
+          if (ocurre(t.rrule, d.iso)) n++;
+        }
+      }
+    }
+    return n;
+  });
 
   // --- filtro de áreas (S8) ---
 
@@ -538,7 +558,11 @@
   function tareasVisibles(area: AreaDemo): TareaDemo[] {
     return area.tareas
       .filter((t) => (encargadoFiltro ? t.resp === encargadoFiltro : true))
-      .filter((t) => (soloPendientes ? !estaHecha(t, fecha) : true));
+      .filter((t) =>
+        soloPendientes
+          ? ocurre(t.rrule, fecha) && !estaHecha(t, fecha)
+          : true,
+      );
   }
 
   /** Opciones del filtro: las personas configuradas (API) o los resp
@@ -660,6 +684,18 @@
     resp: string | null,
   ): Promise<string | null> {
     const err = await pedir(`/api/tareas/tareas/${tareaId}`, "PATCH", { resp });
+    if (err) return err;
+    await recargarAreas();
+    return null;
+  }
+
+  async function cambiarRruleTarea(
+    tareaId: string,
+    rrule: string | null,
+  ): Promise<string | null> {
+    const err = await pedir(`/api/tareas/tareas/${tareaId}`, "PATCH", {
+      rrule,
+    });
     if (err) return err;
     await recargarAreas();
     return null;
@@ -851,7 +887,7 @@
                   class="mr-1 inline-block h-[5px] w-[5px] rounded-full align-middle"
                   style={`background: ${a.color}`}
                 ></i>{a.nombre}
-                <span class="ml-0.5 tabular-nums opacity-60">({a.hechas}/{a.tareas.length})</span>
+                <span class="ml-0.5 tabular-nums opacity-60">({a.hechas}/{a.total})</span>
               </button>
             {/each}
           </div>
@@ -904,22 +940,6 @@
           <input type="checkbox" bind:checked={soloPendientes} class="h-4 w-4 accent-brand" />
           Solo pendientes
         </label>
-        {#if modoApi}
-          <button
-            type="button"
-            disabled={!isAdmin}
-            aria-pressed={editable}
-            title={isAdmin ? "Editar áreas y tareas" : "Solo administradores"}
-            onclick={() => {
-              if (isAdmin) editando = !editando;
-            }}
-            class="inline-flex h-8 items-center gap-1.5 rounded-none px-3 text-sm font-medium outline outline-1 -outline-offset-1 active:scale-[0.97] {isAdmin
-              ? editable
-                ? 'cursor-pointer border-brand/35 bg-brand/10 text-brand-text outline-brand/40 hover:bg-brand/20'
-                : 'cursor-pointer text-brand-text outline-line-weak hover:bg-surface-hover'
-              : 'cursor-not-allowed text-faint opacity-60 outline-line-weak'}"
-          >✎ Editar listado</button>
-        {/if}
       </div>
     </section>
 
@@ -951,6 +971,7 @@
           onRenombrarTarea={renombrarTarea}
           onEliminarTarea={eliminarTarea}
           onCambiarRespTarea={cambiarRespTarea}
+          onCambiarRruleTarea={cambiarRruleTarea}
         />
         {#if editable}
           <div>

@@ -15,6 +15,8 @@ export interface TareaDemo {
 	/** Semilla del prototipo: los primeros `diasHechos` días del período
 	 * quedan marcados. El estado real vive en localStorage por usuario. */
 	diasHechos: number;
+	/** RRULE de iCalendar; null = tarea diaria (S25/S27). */
+	rrule: string | null;
 }
 
 export interface AreaDemo {
@@ -33,7 +35,8 @@ const t = (
 	resp: string | null = null,
 	obs = "",
 	diasHechos = 0,
-): TareaDemo => ({ id, nombre, resp, obs, diasHechos });
+	rrule: string | null = null,
+): TareaDemo => ({ id, nombre, resp, obs, diasHechos, rrule });
 
 export const AREAS_DEMO: AreaDemo[] = [
 	{
@@ -43,9 +46,9 @@ export const AREAS_DEMO: AreaDemo[] = [
 		tareas: [
 			t("caja-1", "Abrir caja y anotar el cambio", "Cuqui", "", 5),
 			t("caja-2", "Verificar fondo inicial con el encargado de salón", "Cuqui", "", 5),
-			t("caja-3", "Encender sistema, probar POS y conexión", "Cuqui", "", 5),
-			t("caja-4", "Verificar que los precios del sistema coincidan con la carta", "Cuqui", "", 5),
-			t("caja-5", "Confirmar que no queden comandas abiertas del turno anterior", "Cuqui", "", 5),
+			t("caja-3", "Encender sistema, probar POS y conexión", "Cuqui", "", 5, "FREQ=WEEKLY;BYDAY=FR"),
+			t("caja-4", "Verificar que los precios del sistema coincidan con la carta", "Cuqui", "", 5, "FREQ=WEEKLY;BYDAY=SA"),
+			t("caja-5", "Confirmar que no queden comandas abiertas del turno anterior", "Cuqui", "", 5, "FREQ=MONTHLY;BYMONTHDAY=1"),
 		],
 	},
 	{
@@ -67,8 +70,8 @@ export const AREAS_DEMO: AreaDemo[] = [
 			t("spb-12", "Limpiar vidrios y ventanas"),
 			t("spb-13", "Lustrar superficies empolvadas"),
 			t("spb-14", "Armar mesas de reservas PB"),
-			t("spb-15", "Revisar estabilidad de mesas y sillas; anotar las dañadas"),
-			t("spb-16", "Controlar depósito PB y circulación despejada"),
+			t("spb-15", "Revisar estabilidad de mesas y sillas; anotar las dañadas", null, "", 0, "FREQ=WEEKLY;BYDAY=SA"),
+			t("spb-16", "Controlar depósito PB y circulación despejada", null, "", 0, "FREQ=WEEKLY;BYDAY=SA"),
 		],
 	},
 	{

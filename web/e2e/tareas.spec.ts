@@ -32,6 +32,7 @@ type TareaApi = {
   nombre: string;
   resp: string | null;
   orden: number;
+  rrule?: string | null;
 };
 type AreaApi = {
   id: number;
@@ -132,6 +133,7 @@ async function mockTareasApi(
         nombre: String(body?.nombre ?? "").trim(),
         resp: body?.resp ? String(body.resp) : null,
         orden: Number(body?.orden ?? 0),
+        rrule: body?.rrule ? String(body.rrule) : null,
       };
       area.tareas.push(nueva);
       return json(nueva, 201);
@@ -152,6 +154,7 @@ async function mockTareasApi(
       if (method === "PATCH") {
         if ("nombre" in body) tarea.nombre = String(body.nombre).trim();
         if ("resp" in body) tarea.resp = body.resp ? String(body.resp) : null;
+        if ("rrule" in body) tarea.rrule = body.rrule ? String(body.rrule) : null;
         if ("area_id" in body) {
           const destino = state.areas.find((a) => a.id === Number(body.area_id));
           if (!destino) return json({ detail: "área no encontrada" }, 404);
@@ -212,6 +215,7 @@ async function openTareas(
   opciones: {
     isAdmin?: boolean;
     tareas?: { areas: AreaApi[]; checks?: CheckApi[]; personas?: PersonaApi[] } | "404";
+    reloj?: Date;
   } = {},
 ) {
   await mockApis(page);
@@ -227,7 +231,7 @@ async function openTareas(
   await page.route("**/api/auth/me*", (route) =>
     route.fulfill({ json: { username: usuario, is_admin: isAdmin } }),
   );
-  await page.clock.setFixedTime(new Date(2026, 11, 18, 12, 0, 0));
+  await page.clock.setFixedTime(opciones.reloj ?? new Date(2026, 11, 18, 12, 0, 0));
   await page.goto("/static/calendar/index.html");
   await page.getByRole("button", { name: "Tareas" }).click();
   // Setter para cambiar el usuario mockeado entre recargas.
@@ -244,17 +248,33 @@ const chip = (page: Page, id: string) => page.getByTestId(`area-chip-${id}`);
 const box = (page: Page, id: string) => page.getByTestId(`area-box-${id}`);
 const tarea = (page: Page, id: string) => page.getByTestId(`task-${id}`);
 
+async function abrirSubmenuTareas(page: Page) {
+  const toggle = page.getByTestId("sidebar-tareas-toggle");
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
+async function activarEdicion(page: Page) {
+  await abrirSubmenuTareas(page);
+  const boton = page.getByTestId("sidebar-editar-listado");
+  await expect(boton).toBeEnabled();
+  await boton.click();
+  await expect(boton).toHaveAttribute("aria-pressed", "true");
+}
+
 test.describe("LoscoTask — panel de Tareas", () => {
-  test("S4/S5: muestra las 5 áreas con bullet, contadores y global 12/42", async ({ page }) => {
+  test("S4/S5: muestra las 5 áreas con bullet, contadores y global 10/38", async ({ page }) => {
     await openTareas(page);
     await page.getByTestId("modo-dia").click();
 
     await expect(page.getByRole("heading", { name: "Tareas por área" })).toBeVisible();
-    await expect(page.getByTestId("global-tareas")).toContainText("12/42 tareas");
+    await expect(page.getByTestId("global-tareas")).toContainText("10/38 tareas");
 
     const esperado = [
-      ["caja", "Caja", "(5/5)", "rgb(229, 70, 102)"],
-      ["salon-pb", "Salón PB", "(3/16)", "rgb(14, 179, 158)"],
+      ["caja", "Caja", "(3/3)", "rgb(229, 70, 102)"],
+      ["salon-pb", "Salón PB", "(3/14)", "rgb(14, 179, 158)"],
       ["salon-pa", "Salón PA", "(0/6)", "rgb(126, 182, 255)"],
       ["ambiente", "Ambiente", "(4/6)", "rgb(255, 214, 10)"],
       ["barra", "Barra", "(0/9)", "rgb(39, 129, 246)"],
@@ -369,7 +389,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
 
     await check.click();
     await expect(check).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByTestId("global-tareas")).toContainText("13/42 tareas");
+    await expect(page.getByTestId("global-tareas")).toContainText("11/38 tareas");
 
     // Mismo usuario tras recargar: sigue marcado.
     await page.reload();
@@ -378,7 +398,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
       "aria-checked",
       "true",
     );
-    await expect(page.getByTestId("global-tareas")).toContainText("13/42 tareas");
+    await expect(page.getByTestId("global-tareas")).toContainText("11/38 tareas");
 
     // Otro usuario: su propio estado, sin el check de cuqui.
     await api.cambiarUsuario("otro");
@@ -389,7 +409,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
       "aria-checked",
       "false",
     );
-    await expect(page.getByTestId("global-tareas")).toContainText("12/42 tareas");
+    await expect(page.getByTestId("global-tareas")).toContainText("10/38 tareas");
 
     // Y cuqui conserva el suyo.
     await api.cambiarUsuario("cuqui");
@@ -608,28 +628,37 @@ test.describe("LoscoTask — panel de Tareas", () => {
 
     await expect(page.locator("[data-area-chip]")).toHaveCount(5);
     await expect(page.getByTestId("task-caja-1")).toBeVisible();
-    await expect(page.getByTestId("global-tareas")).toContainText("12/42 tareas");
+    await expect(page.getByTestId("global-tareas")).toContainText("10/38 tareas");
 
     // El check demo se guarda en localStorage como antes.
     const check = tarea(page, "spb-4").locator(`[data-date="${HOY}"]`);
     await check.click();
     await expect(check).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByTestId("global-tareas")).toContainText("13/42 tareas");
+    await expect(page.getByTestId("global-tareas")).toContainText("11/38 tareas");
     await page.reload();
     await page.getByTestId("modo-dia").click();
     await expect(tarea(page, "spb-4").locator(`[data-date="${HOY}"]`)).toHaveAttribute(
       "aria-checked",
       "true",
     );
-    await expect(page.getByTestId("global-tareas")).toContainText("13/42 tareas");
+    await expect(page.getByTestId("global-tareas")).toContainText("11/38 tareas");
   });
 
-  test("S13/S22: Editar listado está habilitado sólo para admins y activa el modo inline", async ({ page }) => {
+  test("S13/S22/S26: Editar listado vive en el submenú del sidebar y sólo activa inline para admins", async ({ page }) => {
     await openTareas(page, "cuqui", {
       isAdmin: false,
       tareas: { areas: AREAS_API },
     });
-    const botonNoAdmin = page.getByRole("button", { name: /Editar listado/ });
+    // S26: el botón del panel ya no existe; el submenú arranca cerrado.
+    await expect(page.getByTestId("sidebar-editar-listado")).toHaveCount(0);
+    await expect(page.locator("main").getByRole("button", { name: /Editar listado/ })).toHaveCount(0);
+    const toggle = page.getByTestId("sidebar-tareas-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle.locator("svg")).toHaveClass(/rotate-90/);
+    const botonNoAdmin = page.getByTestId("sidebar-editar-listado");
+    await expect(botonNoAdmin).toBeVisible();
     await expect(botonNoAdmin).toBeDisabled();
     await expect(botonNoAdmin).toHaveAttribute("title", "Solo administradores");
     await expect(botonNoAdmin).toHaveAttribute("aria-pressed", "false");
@@ -641,15 +670,37 @@ test.describe("LoscoTask — panel de Tareas", () => {
       route.fulfill({ json: { username: "cuqui", is_admin: true } }),
     );
     await page.reload();
-    const botonAdmin = page.getByRole("button", { name: /Editar listado/ });
+    await abrirSubmenuTareas(page);
+    const botonAdmin = page.getByTestId("sidebar-editar-listado");
     await expect(botonAdmin).toBeEnabled();
     await expect(botonAdmin).toHaveAttribute("aria-pressed", "false");
     await botonAdmin.click();
     await expect(botonAdmin).toHaveAttribute("aria-pressed", "true");
+    await expect(botonAdmin).toHaveClass(/bg-brand\/10/);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Crear nueva área" })).toHaveCount(2);
     await expect(page.getByRole("button", { name: /Renombrar área Cocina/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Eliminar tarea Prender horno" })).toBeVisible();
+    // En modo edición cada fila tiene su chevron de recurrencia; fuera de
+    // edición no existe.
+    await expect(page.getByTestId("task-expand-101")).toBeVisible();
+    await botonAdmin.click();
+    await expect(page.getByTestId("task-expand-101")).toHaveCount(0);
+  });
+
+  test("S26: sidebar colapsado no renderiza el submenú", async ({ page }) => {
+    await openTareas(page, "cuqui", { isAdmin: true, tareas: { areas: AREAS_API } });
+    await abrirSubmenuTareas(page);
+    await expect(page.getByTestId("submenu-tareas")).toBeVisible();
+    const manija = page.getByRole("separator", { name: "Redimensionar barra lateral" });
+    const caja = (await manija.boundingBox())!;
+    await page.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(caja.x + caja.width / 2 - 180, caja.y + caja.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await page.locator("aside").boundingBox())!.width).toBeLessThan(80);
+    await expect(page.getByTestId("submenu-tareas")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar-tareas-toggle")).toHaveCount(0);
   });
 
   test("S13: flechas reordenan por usuario y persisten tras recargar", async ({ page }) => {
@@ -726,9 +777,8 @@ test.describe("LoscoTask — panel de Tareas", () => {
       },
     });
 
-    const toggle = page.getByRole("button", { name: /Editar listado/ });
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await activarEdicion(page);
+    await expect(page.getByTestId("sidebar-editar-listado")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     // 409 al borrar un área con tareas: mensaje inline junto al header,
@@ -823,7 +873,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
         personas: [{ id: 1, nombre: "Cuqui" }, { id: 2, nombre: "Valen" }],
       },
     });
-    await page.getByRole("button", { name: /Editar listado/ }).click();
+    await activarEdicion(page);
 
     const fila = tarea(page, "101");
     const select = fila.getByLabel("Responsable de Abrir caja");
@@ -1017,4 +1067,396 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(box(page, "1").getByTestId("weekday-label")).toHaveCount(1);
     await expect(box(page, "1").getByTestId("weekday-label")).toHaveText("Vie");
   });
+
+  // --- L12 (S25/S27/S28): recurrencias RRULE ---
+
+  test("S25: agrupa por frecuencia con sub-encabezados Diarias/Semanales/Mensuales", async ({ page }) => {
+    await openTareas(page, "cuqui", { tareas: "404" });
+
+    const caja = box(page, "caja");
+    const secuenciaCaja = await caja
+      .locator('[data-testid^="grupo-"], [data-testid^="task-"]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
+    expect(secuenciaCaja).toEqual([
+      "grupo-diarias",
+      "task-caja-1",
+      "task-caja-2",
+      "grupo-semanales",
+      "task-caja-3",
+      "task-caja-4",
+      "grupo-mensuales",
+      "task-caja-5",
+    ]);
+
+    const headersCaja = await caja
+      .locator("[data-grupo]")
+      .evaluateAll((els) => els.map((e) => e.textContent?.trim()));
+    expect(headersCaja).toEqual(["Diarias", "Semanales", "Mensuales"]);
+
+    const headersPb = await box(page, "salon-pb")
+      .locator("[data-grupo]")
+      .evaluateAll((els) => els.map((e) => e.textContent?.trim()));
+    expect(headersPb).toEqual(["Diarias", "Semanales"]);
+    const headersPa = await box(page, "salon-pa")
+      .locator("[data-grupo]")
+      .evaluateAll((els) => els.map((e) => e.textContent?.trim()));
+    expect(headersPa).toEqual(["Diarias"]);
+
+    // El sub-encabezado ocupa todo el ancho de la caja y usa text-xs
+    // font-medium text-muted.
+    const sub = caja.getByTestId("grupo-diarias");
+    await expect(sub).toHaveClass(/px-4/);
+    await expect(sub).toHaveClass(/text-xs/);
+    await expect(sub).toHaveClass(/font-medium/);
+    await expect(sub).toHaveClass(/text-muted/);
+  });
+
+  test("S27: tarea semanal BYDAY muestra checkbox sólo en su día; mensual/anual/bisemanal respetan la regla", async ({ page }) => {
+    const areas: AreaApi[] = [
+      {
+        id: 10,
+        nombre: "Agenda",
+        color: "#e54666",
+        orden: 0,
+        tareas: [
+          { id: 101, area_id: 10, nombre: "Diaria", resp: null, orden: 0 },
+          {
+            id: 102,
+            area_id: 10,
+            nombre: "Sábado",
+            resp: null,
+            orden: 1,
+            rrule: "FREQ=WEEKLY;BYDAY=SA;DTSTART=2026-12-01",
+          },
+          {
+            id: 103,
+            area_id: 10,
+            nombre: "Día 31",
+            resp: null,
+            orden: 2,
+            rrule: "FREQ=MONTHLY;BYMONTHDAY=31;DTSTART=2026-12-31",
+          },
+          {
+            id: 104,
+            area_id: 10,
+            nombre: "Anual",
+            resp: null,
+            orden: 3,
+            rrule: "FREQ=YEARLY;BYMONTHDAY=18;DTSTART=2026-12-18",
+          },
+          {
+            id: 105,
+            area_id: 10,
+            nombre: "Bisemanal",
+            resp: null,
+            orden: 4,
+            rrule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR;DTSTART=2026-12-18",
+          },
+        ],
+      },
+    ];
+    await openTareas(page, "cuqui", { tareas: { areas } });
+
+    // Semana fija: Mié 16 – Dom 20 de diciembre 2026.
+    await expect(tarea(page, "101").locator("[data-date]")).toHaveCount(5);
+    await expect(tarea(page, "102").locator("[data-date]")).toHaveCount(1);
+    await expect(tarea(page, "102").locator('[data-date="2026-12-19"]')).toBeVisible();
+    await expect(tarea(page, "103").locator("[data-date]")).toHaveCount(0);
+    await expect(tarea(page, "104").locator("[data-date]")).toHaveCount(1);
+    await expect(tarea(page, "104").locator('[data-date="2026-12-18"]')).toBeVisible();
+    await expect(tarea(page, "105").locator("[data-date]")).toHaveCount(1);
+    await expect(tarea(page, "105").locator('[data-date="2026-12-18"]')).toBeVisible();
+
+    // La semana siguiente la bisemanal no ocurre (INTERVAL=2).
+    await page.getByRole("button", { name: "Semana siguiente" }).click();
+    await expect(tarea(page, "105").locator("[data-date]")).toHaveCount(0);
+    // La semanal SA sí ocurre el sábado 26.
+    await expect(tarea(page, "102").locator('[data-date="2026-12-26"]')).toBeVisible();
+  });
+
+  test("S27: mensual respeta INTERVAL y no aparece en meses sin el día pedido", async ({ page }) => {
+    const areas: AreaApi[] = [
+      {
+        id: 10,
+        nombre: "Mensuales",
+        color: "#0eb39e",
+        orden: 0,
+        tareas: [
+          {
+            id: 201,
+            area_id: 10,
+            nombre: "Fin de mes",
+            resp: null,
+            orden: 0,
+            rrule: "FREQ=MONTHLY;BYMONTHDAY=31;DTSTART=2026-12-31",
+          },
+          {
+            id: 202,
+            area_id: 10,
+            nombre: "Cada dos meses",
+            resp: null,
+            orden: 1,
+            rrule: "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=17;DTSTART=2027-01-15",
+          },
+        ],
+      },
+    ];
+    // Febrero 2027: no existe el día 31 y la bimestral no toca febrero.
+    await openTareas(page, "cuqui", {
+      tareas: { areas },
+      reloj: new Date(2027, 1, 17, 12, 0, 0),
+    });
+    await expect(tarea(page, "201").locator("[data-date]")).toHaveCount(0);
+    await expect(tarea(page, "202").locator("[data-date]")).toHaveCount(0);
+
+    // Avanzar 4 semanas: semana del 15/03/2027 (Mié 17 – Dom 21).
+    for (let i = 0; i < 4; i++) {
+      await page.getByRole("button", { name: "Semana siguiente" }).click();
+    }
+    await expect(tarea(page, "202").locator('[data-date="2027-03-17"]')).toBeVisible();
+    await expect(tarea(page, "201").locator("[data-date]")).toHaveCount(0);
+
+    // Avanzar 2 semanas más: aparece el 31/03/2027.
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole("button", { name: "Semana siguiente" }).click();
+    }
+    await expect(tarea(page, "201").locator('[data-date="2027-03-31"]')).toBeVisible();
+  });
+
+  test("S28: expandir una tarea permite configurar Semanal y guarda RRULE con DTSTART", async ({ page }) => {
+    const api = await openTareas(page, "cuqui", {
+      isAdmin: true,
+      tareas: {
+        areas: [
+          {
+            id: 10,
+            nombre: "Caja",
+            color: "#e54666",
+            orden: 0,
+            tareas: [{ id: 101, area_id: 10, nombre: "Abrir caja", resp: null, orden: 0 }],
+          },
+        ],
+      },
+    });
+    await activarEdicion(page);
+
+    const fila = tarea(page, "101");
+    await fila.getByTestId("task-expand-101").click();
+    const panel = page.getByTestId("recurrencia-101");
+    await expect(panel).toBeVisible();
+
+    const selectFreq = fila.getByLabel("Frecuencia de Abrir caja");
+    await expect(selectFreq).toHaveValue("DAILY");
+    // Mensual/Anual toman el día del período por defecto.
+    await selectFreq.selectOption("MONTHLY");
+    await expect(fila.getByLabel("Día del mes de Abrir caja")).toHaveValue("18");
+    await expect(fila.getByTestId("rrule-resumen")).toHaveText(
+      "FREQ=MONTHLY;BYMONTHDAY=18;DTSTART=2026-12-18",
+    );
+    await selectFreq.selectOption("YEARLY");
+    await expect(fila.getByLabel("Día del mes de Abrir caja")).toHaveValue("18");
+    await expect(fila.getByTestId("rrule-resumen")).toHaveText(
+      "FREQ=YEARLY;BYMONTHDAY=18;DTSTART=2026-12-18",
+    );
+
+    // Semanal: checkboxes de días con el día actual (viernes) por defecto.
+    await selectFreq.selectOption("WEEKLY");
+    const dias = fila.getByRole("group", { name: "Días de la semana de Abrir caja" });
+    await expect(dias.getByRole("checkbox", { name: "Viernes" })).toBeChecked();
+    await expect(dias.getByRole("checkbox", { name: "Sábado" })).not.toBeChecked();
+    await dias.getByRole("checkbox", { name: "Sábado" }).check();
+    await expect(fila.getByTestId("rrule-resumen")).toHaveText(
+      "FREQ=WEEKLY;BYDAY=FR,SA;DTSTART=2026-12-18",
+    );
+
+    // Escape cancela sin PATCH.
+    await selectFreq.press("Escape");
+    await expect(panel).toHaveCount(0);
+    expect(
+      api.estado!.requests.filter((r) => r.method === "PATCH" && r.path === "/tareas/101"),
+    ).toHaveLength(0);
+
+    // Reabrir, dejar sólo Sábado y confirmar.
+    await fila.getByTestId("task-expand-101").click();
+    await fila.getByLabel("Frecuencia de Abrir caja").selectOption("WEEKLY");
+    const dias2 = fila.getByRole("group", { name: "Días de la semana de Abrir caja" });
+    await dias2.getByRole("checkbox", { name: "Viernes" }).uncheck();
+    await dias2.getByRole("checkbox", { name: "Sábado" }).check();
+    await expect(fila.getByTestId("rrule-resumen")).toHaveText(
+      "FREQ=WEEKLY;BYDAY=SA;DTSTART=2026-12-18",
+    );
+    await fila.getByRole("button", { name: "Guardar recurrencia de Abrir caja" }).click();
+
+    await expect
+      .poll(
+        () =>
+          api.estado!.requests.filter(
+            (r) => r.method === "PATCH" && r.path === "/tareas/101",
+          ).length,
+      )
+      .toBe(1);
+    const patch = api.estado!.requests.find(
+      (r) => r.method === "PATCH" && r.path === "/tareas/101",
+    );
+    expect(patch!.body).toEqual({
+      rrule: "FREQ=WEEKLY;BYDAY=SA;DTSTART=2026-12-18",
+    });
+
+    // Tras el refetch la tarea se movió al grupo Semanales.
+    const caja = box(page, "10");
+    await expect(caja.getByTestId("grupo-semanales")).toBeVisible();
+    await expect(caja.getByTestId("grupo-diarias")).toHaveCount(0);
+    const secuencia = await caja
+      .locator('[data-testid^="grupo-"], [data-testid^="task-"]')
+      .evaluateAll((els) =>
+        els
+          .map((e) => e.getAttribute("data-testid"))
+          .filter((id) => id === "grupo-semanales" || /^task-\d+$/.test(id ?? "")),
+      );
+    expect(secuencia).toEqual(["grupo-semanales", "task-101"]);
+  });
+
+  test("S27: contadores con recurrencias mixtas cuentan sólo ocurrencias (calculado del fixture)", async ({ page }) => {
+    const areas: AreaApi[] = [
+      {
+        id: 10,
+        nombre: "Mixta",
+        color: "#e54666",
+        orden: 0,
+        tareas: [
+          { id: 101, area_id: 10, nombre: "Diaria", resp: null, orden: 0, rrule: null },
+          {
+            id: 102,
+            area_id: 10,
+            nombre: "Sábado",
+            resp: null,
+            orden: 1,
+            rrule: "FREQ=WEEKLY;BYDAY=SA;DTSTART=2026-12-18",
+          },
+          {
+            id: 103,
+            area_id: 10,
+            nombre: "Mensual 18",
+            resp: null,
+            orden: 2,
+            rrule: "FREQ=MONTHLY;BYMONTHDAY=18;DTSTART=2026-12-18",
+          },
+          {
+            id: 104,
+            area_id: 10,
+            nombre: "Anual 18",
+            resp: null,
+            orden: 3,
+            rrule: "FREQ=YEARLY;BYMONTHDAY=18;DTSTART=2026-12-18",
+          },
+          {
+            id: 105,
+            area_id: 10,
+            nombre: "Bisemanal viernes",
+            resp: null,
+            orden: 4,
+            rrule: "FREQ=WEEKLY;INTERVAL=2;BYDAY=FR;DTSTART=2026-12-18",
+          },
+        ],
+      },
+    ];
+    const checks: CheckApi[] = [
+      { tarea_id: 101, fecha: "2026-12-18", hecho: true, actualizado_por: "cuqui" },
+      { tarea_id: 102, fecha: "2026-12-19", hecho: true, actualizado_por: "cuqui" },
+      { tarea_id: 103, fecha: "2026-12-18", hecho: true, actualizado_por: "cuqui" },
+      { tarea_id: 105, fecha: "2026-12-18", hecho: true, actualizado_por: "cuqui" },
+    ];
+
+    // Oráculo independiente del fixture para calcular los esperados.
+    const dayMs = 86400000;
+    const ep = (iso: string) =>
+      Math.floor(
+        Date.UTC(
+          Number(iso.slice(0, 4)),
+          Number(iso.slice(5, 7)) - 1,
+          Number(iso.slice(8, 10)),
+        ) / dayMs,
+      );
+    const codes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+    const info = (iso: string) => {
+      const e = ep(iso);
+      const d = new Date(e * dayMs);
+      return {
+        e,
+        y: d.getUTCFullYear(),
+        m: d.getUTCMonth() + 1,
+        d: d.getUTCDate(),
+        dow: codes[d.getUTCDay()],
+      };
+    };
+    const iniSemana = (e: number) => {
+      const d = new Date(e * dayMs);
+      return e - ((d.getUTCDay() + 6) % 7);
+    };
+    const occ = (rrule: string | null, iso: string): boolean => {
+      if (!rrule) return true;
+      const p = Object.fromEntries(rrule.split(";").map((x) => x.split("=")));
+      const interval = Number(p.INTERVAL ?? 1);
+      const f = info(iso);
+      if (p.FREQ === "DAILY") {
+        return interval === 1 || (((f.e - ep(p.DTSTART)) % interval) + interval) % interval === 0;
+      }
+      if (p.FREQ === "WEEKLY") {
+        const base = info(p.DTSTART);
+        const dias = p.BYDAY ? p.BYDAY.split(",") : [base.dow];
+        if (!dias.includes(f.dow)) return false;
+        if (interval === 1) return true;
+        const w = (iniSemana(f.e) - iniSemana(base.e)) / 7;
+        return ((w % interval) + interval) % interval === 0;
+      }
+      if (p.FREQ === "MONTHLY") {
+        const base = info(p.DTSTART);
+        const dias = p.BYMONTHDAY ? p.BYMONTHDAY.split(",").map(Number) : [base.d];
+        if (!dias.includes(f.d)) return false;
+        if (interval === 1) return true;
+        const diff = (f.y - base.y) * 12 + (f.m - base.m);
+        return ((diff % interval) + interval) % interval === 0;
+      }
+      if (p.FREQ === "YEARLY") {
+        const base = info(p.DTSTART);
+        return f.m === base.m && f.d === base.d;
+      }
+      return true;
+    };
+
+    const diasSemana = ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"];
+    const tareas = areas[0].tareas;
+    const hechos = new Set(
+      checks.filter((c) => c.hecho).map((c) => `${c.tarea_id}|${c.fecha}`),
+    );
+    const ocurrenHoy = tareas.filter((t) => occ(t.rrule ?? null, HOY));
+    const totalDia = ocurrenHoy.length;
+    const hechasDia = ocurrenHoy.filter((t) => hechos.has(`${t.id}|${HOY}`)).length;
+    const totalSemana = tareas.reduce(
+      (n, t) => n + diasSemana.filter((d) => occ(t.rrule ?? null, d)).length,
+      0,
+    );
+    const hechasSemana = tareas.reduce(
+      (n, t) =>
+        n +
+        diasSemana.filter(
+          (d) => occ(t.rrule ?? null, d) && hechos.has(`${t.id}|${d}`),
+        ).length,
+      0,
+    );
+    expect([hechasSemana, totalSemana, hechasDia, totalDia]).toEqual([4, 9, 3, 4]);
+
+    await openTareas(page, "cuqui", { tareas: { areas, checks } });
+    await expect(page.getByTestId("global-tareas")).toContainText(
+      `${hechasSemana}/${totalSemana} tareas`,
+    );
+    await expect(chip(page, "10")).toContainText(`(${hechasDia}/${totalDia})`);
+
+    await page.getByTestId("modo-dia").click();
+    await expect(page.getByTestId("global-tareas")).toContainText(
+      `${hechasDia}/${totalDia} tareas`,
+    );
+    await expect(chip(page, "10")).toContainText(`(${hechasDia}/${totalDia})`);
+  });
+
 });

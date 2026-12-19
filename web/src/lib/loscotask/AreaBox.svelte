@@ -7,6 +7,7 @@
    */
   import type { AreaDemo, TareaDemo } from "./demo";
   import type { ApiPersona } from "./api";
+  import { parseFrecuencia } from "./rrule";
   import TaskRow from "./TaskRow.svelte";
 
   interface Props {
@@ -32,6 +33,7 @@
     onRenombrarTarea: (tareaId: string, nombre: string) => Promise<string | null>;
     onEliminarTarea: (tareaId: string) => Promise<string | null>;
     onCambiarRespTarea: (tareaId: string, resp: string | null) => Promise<string | null>;
+    onCambiarRruleTarea: (tareaId: string, rrule: string | null) => Promise<string | null>;
   }
   let {
     area,
@@ -56,11 +58,33 @@
     onRenombrarTarea,
     onEliminarTarea,
     onCambiarRespTarea,
+    onCambiarRruleTarea,
   }: Props = $props();
 
   const columnas = $derived(
     `minmax(0,1.6fr) repeat(${dias.length},28px) 120px minmax(150px,240px)`,
   );
+
+  /** S25: agrupa las tareas por frecuencia, en el orden pedido y sólo
+   * los grupos no vacíos. */
+  const grupos = $derived.by(() => {
+    const orden = [
+      { key: "diarias", label: "Diarias", freq: "DAILY" },
+      { key: "semanales", label: "Semanales", freq: "WEEKLY" },
+      { key: "mensuales", label: "Mensuales", freq: "MONTHLY" },
+      { key: "anuales", label: "Anuales", freq: "YEARLY" },
+    ] as const;
+    const porFreq = new Map<string, TareaDemo[]>();
+    for (const t of tareas) {
+      const freq = parseFrecuencia(t.rrule).freq;
+      const lista = porFreq.get(freq) ?? [];
+      lista.push(t);
+      porFreq.set(freq, lista);
+    }
+    return orden
+      .map((g) => ({ ...g, tareas: porFreq.get(g.freq) ?? [] }))
+      .filter((g) => g.tareas.length > 0);
+  });
 
   let renombrando = $state(false);
   let nombreDraft = $state("");
@@ -298,21 +322,29 @@
       </div>
 
       <div class="divide-y divide-line-weak">
-        {#each tareas as t (t.id)}
-          <TaskRow
-            tarea={t}
-            {dias}
-            {periodo}
-            check={(dia) => estaHecha(t, dia)}
-            obs={getObs(t)}
-            onCheck={(dia) => onToggleCheck(t.id, dia)}
-            onObs={(valor) => onObs(t.id, valor)}
-            {editable}
-            {personas}
-            onRenombrarTarea={(nombre) => onRenombrarTarea(t.id, nombre)}
-            onEliminarTarea={() => onEliminarTarea(t.id)}
-            onCambiarResp={(resp) => onCambiarRespTarea(t.id, resp)}
-          />
+        {#each grupos as g (g.freq)}
+          <div
+            data-testid={`grupo-${g.key}`}
+            data-grupo={g.freq}
+            class="px-4 py-2 text-xs font-medium text-muted"
+          >{g.label}</div>
+          {#each g.tareas as t (t.id)}
+            <TaskRow
+              tarea={t}
+              {dias}
+              {periodo}
+              check={(dia) => estaHecha(t, dia)}
+              obs={getObs(t)}
+              onCheck={(dia) => onToggleCheck(t.id, dia)}
+              onObs={(valor) => onObs(t.id, valor)}
+              {editable}
+              {personas}
+              onRenombrarTarea={(nombre) => onRenombrarTarea(t.id, nombre)}
+              onEliminarTarea={() => onEliminarTarea(t.id)}
+              onCambiarResp={(resp) => onCambiarRespTarea(t.id, resp)}
+              onCambiarRrule={(rrule) => onCambiarRruleTarea(t.id, rrule)}
+            />
+          {/each}
         {/each}
         {#if tareas.length === 0 && !editable}
           <p class="px-4 py-4 text-xs text-muted">Sin tareas pendientes.</p>

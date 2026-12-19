@@ -95,6 +95,10 @@
     { id: "tareas", label: "Tareas" },
   ];
   let app = $state<App>("reservas");
+  /** S26: «Editar listado» vive en el submenú del sidebar y controla el
+   * modo edición inline del panel de Tareas (estado levantado). */
+  let editandoTareas = $state(false);
+  let submenuTareas = $state(false);
 
   // --- loscotask T2 (S7/S9): sidebar colapsable, con estado persistente ---
 
@@ -547,22 +551,67 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
   </div>
   <nav class="flex flex-col gap-0.5 p-2" aria-label="Apps">
     {#each APPS as a (a.id)}
-      <button
-        type="button"
-        title={a.label}
-        aria-current={app === a.id ? "page" : undefined}
-        class="flex h-8 items-center gap-2 rounded-lg text-sm {sidebarCollapsed ? 'w-8 justify-center px-0' : 'px-2'} {app === a.id
-          ? 'bg-surface-active font-medium text-fg'
-          : 'text-muted hover:bg-surface-hover hover:text-fg'}"
-        onclick={() => recordarApp(a.id)}
-      >
-        {#if a.id === "reservas"}
-          <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v2.25M17 3v2.25M3.75 9h16.5M5.25 5.25h13.5a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-12a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
-        {:else}
-          <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.25H6.75A1.5 1.5 0 0 0 5.25 6.75v12a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-2.25M12 3.75h6a1.5 1.5 0 0 1 1.5 1.5v6M9.75 10.5l7.5-7.5m0 0v4.5m-4.5-4.5h4.5"/></svg>
+      <div class="flex flex-col">
+        <div class="flex items-center gap-0.5">
+          <button
+            type="button"
+            title={a.label}
+            aria-current={app === a.id ? "page" : undefined}
+            class="flex h-8 items-center gap-2 rounded-lg text-sm {sidebarCollapsed ? 'w-8 justify-center px-0' : 'min-w-0 flex-1 px-2'} {app === a.id
+              ? 'bg-surface-active font-medium text-fg'
+              : 'text-muted hover:bg-surface-hover hover:text-fg'}"
+            onclick={() => recordarApp(a.id)}
+          >
+            {#if a.id === "reservas"}
+              <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v2.25M17 3v2.25M3.75 9h16.5M5.25 5.25h13.5a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-12a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
+            {:else}
+              <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.25H6.75A1.5 1.5 0 0 0 5.25 6.75v12a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-2.25M12 3.75h6a1.5 1.5 0 0 1 1.5 1.5v6M9.75 10.5l7.5-7.5m0 0v4.5m-4.5-4.5h4.5"/></svg>
+            {/if}
+            {#if !sidebarCollapsed}<span class="truncate">{a.label}</span>{/if}
+          </button>
+          {#if a.id === "tareas" && !sidebarCollapsed}
+            <button
+              type="button"
+              data-testid="sidebar-tareas-toggle"
+              aria-label={submenuTareas ? "Contraer submenú" : "Expandir submenú"}
+              title={submenuTareas ? "Contraer submenú" : "Expandir submenú"}
+              aria-expanded={submenuTareas}
+              onclick={() => (submenuTareas = !submenuTareas)}
+              class="flex h-8 w-6 shrink-0 items-center justify-center rounded-lg p-0 text-muted hover:bg-surface-hover hover:text-fg active:scale-[0.97]"
+            >
+              <svg
+                class="h-3.5 w-3.5 transition-transform duration-150 {submenuTareas ? 'rotate-90' : ''}"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              ><path d="M9 7l5 5-5 5" /></svg>
+            </button>
+          {/if}
+        </div>
+        {#if a.id === "tareas" && !sidebarCollapsed && submenuTareas}
+          <div class="mt-0.5 flex flex-col gap-0.5" data-testid="submenu-tareas">
+            <button
+              type="button"
+              data-testid="sidebar-editar-listado"
+              aria-pressed={editandoTareas}
+              disabled={!esAdmin}
+              title={esAdmin ? "Editar áreas y tareas" : "Solo administradores"}
+              onclick={() => {
+                if (esAdmin) editandoTareas = !editandoTareas;
+              }}
+              class="flex h-8 items-center rounded-lg pl-8 pr-2 text-sm {esAdmin
+                ? editandoTareas
+                  ? 'bg-brand/10 font-medium text-brand-text hover:bg-brand/20'
+                  : 'text-muted hover:bg-surface-hover hover:text-fg'
+                : 'cursor-not-allowed text-faint opacity-60'}"
+            >Editar listado</button>
+          </div>
         {/if}
-        {#if !sidebarCollapsed}{a.label}{/if}
-      </button>
+      </div>
     {/each}
   </nav>
   <!-- T5.3 (S16): pie del sidebar con el engranaje a la izquierda de la
@@ -674,7 +723,14 @@ bg-surface-active (el patrón de nav de Chatwoot). -->
   <!-- loscotask T3 (S4-S9): panel de Tareas con planilla por área,
   filtros y persistencia por usuario. -->
   <main class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-    <TareasPanel usuario={usuario} isAdmin={esAdmin} />
+    <TareasPanel
+      usuario={usuario}
+      isAdmin={esAdmin}
+      editando={editandoTareas}
+      onToggleEdicion={() => {
+        if (esAdmin) editandoTareas = !editandoTareas;
+      }}
+    />
   </main>
 {/if}
 </div>
