@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Losco</title>
     <link rel="icon" type="image/jpeg" href="/static/LoscoLogo.jpg" />
+    <!-- PWA (instalable): manifest + íconos + color del sistema. -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="theme-color" content="#2781f6" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <!-- Tema class-based (tokens.css): default según prefers-color-scheme,
        inline antes del CSS para evitar FOUC (mismo patrón que base.html).
        `data-color-scheme` es para el calendario: el tema `forma` de

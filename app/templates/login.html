@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ingresar — Losco Reservas</title>
+  <title>Ingresar — Losco</title>
   <link rel="icon" type="image/jpeg" href="/static/LoscoLogo.jpg">
   {# Tema class-based (tokens.css): default según prefers-color-scheme,
      sin FOUC (mismo patrón que base.html y el SPA). #}
@@ -17,7 +17,7 @@
 <body class="grid min-h-screen place-items-center bg-background text-fg antialiased">
   <div class="flex w-[min(360px,90vw)] flex-col gap-4 rounded-xl border border-line bg-surface p-8 shadow-sm">
     <img class="mx-auto h-14 w-14 rounded-xl" src="/static/LoscoLogo.jpg" alt="Losco">
-    <h1 class="m-0 text-center text-xl font-semibold">Losco <b class="text-brand">Reservas</b></h1>
+    <h1 class="m-0 text-center text-xl font-semibold">Losco</h1>
     {% if error %}<p class="rounded-lg bg-danger-surface px-3 py-1.5 text-sm text-danger-text">{{ error }}</p>{% endif %}
     <form method="post" action="/login" class="flex flex-col gap-3.5">
       <label class="flex flex-col gap-1 text-sm text-muted">Usuario
