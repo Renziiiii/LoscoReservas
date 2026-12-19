@@ -755,8 +755,10 @@
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <h2 class="text-xs text-muted">Período</h2>
-              <h3 class="mt-0.5 text-lg font-medium text-fg">{tituloPeriodo}</h3>
-              <p data-testid="rango-semana" class="mt-0.5 text-xs text-muted">{subtituloPeriodo}</p>
+              <!-- L12: mismas clases que el "Viernes" de ResumenDiario
+              (text-3xl + fecha text-sm) para que ambos paneles coincidan. -->
+              <p class="text-3xl text-fg">{tituloPeriodo}</p>
+              <p data-testid="rango-semana" class="mt-1 text-sm text-muted">{subtituloPeriodo}</p>
             </div>
             <!-- S21.1: flechas ‹ › con el botón bordeado de ResumenDiario
             (mismo estilo en Por día y Por semana). -->
