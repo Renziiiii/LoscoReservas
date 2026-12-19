@@ -14,6 +14,19 @@ from app.config import Settings
 from app.models import Configuracion
 
 
+def _asegurar_columna_rrule(engine: Engine) -> None:
+    """Idempotent migration (L12/T6.1): add `rrule` to `tareas_tarea` for
+    databases deployed before the recurrence feature. NULL means diaria,
+    which keeps the pre-recurrence behavior intact."""
+    with engine.begin() as conn:
+        columns = [
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(tareas_tarea)")).fetchall()
+        ]
+        if columns and "rrule" not in columns:
+            conn.execute(text("ALTER TABLE tareas_tarea ADD COLUMN rrule TEXT"))
+
+
 def _asegurar_columna_etiqueta(engine: Engine) -> None:
     """Idempotent migration: add `etiqueta_confirmada` to `configuracion`
     if it is missing. SQLite's `create_all` does not ALTER existing tables,

@@ -495,3 +495,142 @@ def test_arranque_con_areas_existentes_no_re_siembra(tmp_path):
         assert areas[0]["nombre"] == "Previa"
         assert [t["nombre"] for t in areas[0]["tareas"]] == ["Tarea previa"]
         assert areas[0]["tareas"][0]["resp"] == "Ana"
+
+
+# --- 9. Recurrencia (S25/S27, L12): rrule ---
+
+
+def test_crear_tarea_con_rrule_normaliza_y_persiste(env):
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(
+        client,
+        area["id"],
+        rrule="freq=weekly;interval=2;byday=we",
+    )
+    assert tarea["rrule"] == "FREQ=WEEKLY;INTERVAL=2;BYDAY=WE"
+
+    areas = client.get("/api/tareas/areas").json()
+    assert areas[0]["tareas"][0]["rrule"] == "FREQ=WEEKLY;INTERVAL=2;BYDAY=WE"
+
+
+def test_patch_rrule_actualiza_y_limpia_a_null(env):
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+    assert tarea["rrule"] is None
+
+    patch = client.patch(
+        f"/api/tareas/tareas/{tarea['id']}",
+        json={"rrule": "FREQ=MONTHLY;BYMONTHDAY=1,-1"},
+    )
+    assert patch.status_code == 200, patch.text
+    assert patch.json()["rrule"] == "FREQ=MONTHLY;BYMONTHDAY=1,-1"
+    assert client.get("/api/tareas/areas").json()[0]["tareas"][0]["rrule"] == (
+        "FREQ=MONTHLY;BYMONTHDAY=1,-1"
+    )
+
+    cleared_null = client.patch(
+        f"/api/tareas/tareas/{tarea['id']}", json={"rrule": None}
+    )
+    assert cleared_null.status_code == 200, cleared_null.text
+    assert cleared_null.json()["rrule"] is None
+    assert client.get("/api/tareas/areas").json()[0]["tareas"][0]["rrule"] is None
+
+    client.patch(
+        f"/api/tareas/tareas/{tarea['id']}",
+        json={"rrule": "FREQ=YEARLY;COUNT=3;UNTIL=2026-12-31;DTSTART=2026-01-01"},
+    )
+    cleared_empty = client.patch(
+        f"/api/tareas/tareas/{tarea['id']}", json={"rrule": ""}
+    )
+    assert cleared_empty.status_code == 200, cleared_empty.text
+    assert cleared_empty.json()["rrule"] is None
+    assert client.get("/api/tareas/areas").json()[0]["tareas"][0]["rrule"] is None
+
+
+def test_crear_tarea_sin_rrule_es_null(env):
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+    assert tarea["rrule"] is None
+    assert client.get("/api/tareas/areas").json()[0]["tareas"][0]["rrule"] is None
+
+
+@pytest.mark.parametrize(
+    "rrule",
+    [
+        "INTERVAL=2",  # falta FREQ
+        "FREQ=HOURLY",
+        "FREQ=DAILY;FREQ=WEEKLY",  # clave duplicada
+        "FREQ=DAILY;BOGUS=1",  # clave desconocida
+        "FREQ=DAILY;INTERVAL=0",
+        "FREQ=DAILY;INTERVAL=-1",
+        "FREQ=DAILY;INTERVAL=nan",
+        "FREQ=DAILY;COUNT=0",
+        "FREQ=WEEKLY;BYDAY=XX",
+        "FREQ=WEEKLY;BYDAY=MO,FUNDAY",
+        "FREQ=MONTHLY;BYMONTHDAY=0",
+        "FREQ=MONTHLY;BYMONTHDAY=32",
+        "FREQ=MONTHLY;BYMONTHDAY=abc",
+        "FREQ=DAILY;UNTIL=basura",
+        "FREQ=DAILY;UNTIL=2026-13-01",
+        "FREQ=DAILY;DTSTART=basura",
+        "FREQ=DAILY;DTSTART=2026-13-01",
+    ],
+)
+def test_rrule_invalido_422_sin_guardar(env, rrule):
+    client = _admin(env)
+    area = _crear_area(client)
+    response = client.post(
+        "/api/tareas/tareas",
+        json={"area_id": area["id"], "nombre": "Mala", "rrule": rrule},
+    )
+    assert response.status_code == 422, (rrule, response.text)
+    assert "rrule" in response.json()["detail"].lower()
+    assert client.get("/api/tareas/areas").json()[0]["tareas"] == []
+
+
+def test_rrule_invalido_en_patch_422_y_no_cambia(env):
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"], rrule="FREQ=DAILY")
+    response = client.patch(
+        f"/api/tareas/tareas/{tarea['id']}", json={"rrule": "FREQ=HOURLY"}
+    )
+    assert response.status_code == 422, response.text
+    assert "rrule" in response.json()["detail"].lower()
+    assert client.get("/api/tareas/areas").json()[0]["tareas"][0]["rrule"] == (
+        "FREQ=DAILY"
+    )
+
+
+def test_migracion_rrule_en_base_previa(tmp_path):
+    """L12/T6.1: una DB creada antes de la recurrencia recibe la columna
+    `rrule` por la migración idempotente; NULL = diaria."""
+    from sqlalchemy import create_engine, inspect, text
+
+    from app.ajustes import _asegurar_columna_rrule
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'legada.db'}")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TABLE tareas_tarea ("
+                "id INTEGER PRIMARY KEY, area_id INTEGER NOT NULL, "
+                "nombre VARCHAR(200) NOT NULL, resp VARCHAR(80), "
+                "orden INTEGER NOT NULL DEFAULT 0, created_by VARCHAR(80), "
+                "created_at DATETIME)"
+            )
+        )
+    columnas_antes = [c["name"] for c in inspect(engine).get_columns("tareas_tarea")]
+    assert "rrule" not in columnas_antes
+
+    _asegurar_columna_rrule(engine)
+    columnas = [c["name"] for c in inspect(engine).get_columns("tareas_tarea")]
+    assert "rrule" in columnas
+
+    # Segunda pasada: idempotente (no rompe, no duplica).
+    _asegurar_columna_rrule(engine)
+    columnas_re = [c["name"] for c in inspect(engine).get_columns("tareas_tarea")]
+    assert columnas_re.count("rrule") == 1

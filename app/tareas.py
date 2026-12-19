@@ -31,6 +31,18 @@ router = APIRouter(prefix="/api/tareas", tags=["tareas"])
 
 _FECHA_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
+_RRULE_FREQ_VALIDOS = {"DAILY", "WEEKLY", "MONTHLY", "YEARLY"}
+_RRULE_BYDAY_VALIDOS = {"MO", "TU", "WE", "TH", "FR", "SA", "SU"}
+_RRULE_CLAVES = {
+    "FREQ",
+    "INTERVAL",
+    "BYDAY",
+    "BYMONTHDAY",
+    "UNTIL",
+    "DTSTART",
+    "COUNT",
+}
+
 
 class AreaCreate(BaseModel):
     nombre: str | None = None
@@ -74,6 +86,91 @@ def _fecha_valida(value: str) -> date:
         ) from None
 
 
+def _rrule_error(detail: str):
+    raise HTTPException(status_code=422, detail=f"rrule inválido: {detail}")
+
+
+def _rrule_entero_positivo(valor: str, clave: str) -> None:
+    if not re.fullmatch(r"\d+", valor) or int(valor) <= 0:
+        _rrule_error(f"{clave} debe ser un entero positivo")
+
+
+def _rrule_valido(value: object) -> str | None:
+    """Validate an RFC 5545 RRULE content string (S25/S27, L12).
+
+    NULL or an empty string means FREQ=DAILY (the historical behavior).
+    Keys are normalized to upper-case and joined with `;`; FREQ values are
+    validated and the raw parameter values are stored without recomputation.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        _rrule_error("debe ser texto o null")
+    texto = value.strip()
+    if not texto:
+        return None
+    vistos: set[str] = set()
+    salida: list[str] = []
+    freq: str | None = None
+    for parte in texto.split(";"):
+        parte = parte.strip()
+        if not parte:
+            _rrule_error("parámetro vacío")
+        if "=" not in parte:
+            _rrule_error(f"parámetro sin '=': {parte!r}")
+        clave, valor = parte.split("=", 1)
+        clave = clave.strip().upper()
+        valor = valor.strip()
+        if not clave or not valor:
+            _rrule_error(f"parámetro inválido: {parte!r}")
+        if clave not in _RRULE_CLAVES:
+            _rrule_error(f"clave desconocida: {clave}")
+        if clave in vistos:
+            _rrule_error(f"clave duplicada: {clave}")
+        vistos.add(clave)
+        if clave == "FREQ":
+            valor = valor.upper()
+            if valor not in _RRULE_FREQ_VALIDOS:
+                _rrule_error(f"FREQ inválido: {valor}")
+            freq = valor
+        elif clave in ("INTERVAL", "COUNT"):
+            _rrule_entero_positivo(valor, clave)
+        elif clave == "BYDAY":
+            dias = valor.upper().split(",")
+            if any(dia not in _RRULE_BYDAY_VALIDOS for dia in dias):
+                _rrule_error(f"BYDAY inválido: {valor}")
+            valor = ",".join(dias)
+        elif clave == "BYMONTHDAY":
+            dias_mes = valor.split(",")
+            for dia_mes in dias_mes:
+                if not re.fullmatch(r"-?\d+", dia_mes):
+                    _rrule_error(f"BYMONTHDAY inválido: {valor}")
+                numero = int(dia_mes)
+                if numero == 0 or numero > 31 or numero < -31:
+                    _rrule_error(f"BYMONTHDAY inválido: {valor}")
+        elif clave == "UNTIL":
+            try:
+                if re.fullmatch(r"\d{8}", valor):
+                    date(int(valor[0:4]), int(valor[4:6]), int(valor[6:8]))
+                elif _FECHA_RE.fullmatch(valor):
+                    date.fromisoformat(valor)
+                else:
+                    raise ValueError
+            except ValueError:
+                _rrule_error(f"UNTIL inválido: {valor}")
+        elif clave == "DTSTART":
+            try:
+                if not _FECHA_RE.fullmatch(valor):
+                    raise ValueError
+                date.fromisoformat(valor)
+            except ValueError:
+                _rrule_error(f"DTSTART inválido: {valor}")
+        salida.append(f"{clave}={valor}")
+    if freq is None:
+        _rrule_error("falta FREQ")
+    return ";".join(salida)
+
+
 def _commit_o_409(session: Session, detail: str) -> None:
     try:
         session.commit()
@@ -109,6 +206,7 @@ def _fila_area(area: TareaArea, tareas: list[Tarea]) -> dict:
                 "nombre": t.nombre,
                 "resp": t.resp,
                 "orden": t.orden,
+                "rrule": t.rrule,
             }
             for t in tareas
         ],
@@ -122,6 +220,7 @@ def _fila_tarea(tarea: Tarea) -> dict:
         "nombre": tarea.nombre,
         "resp": tarea.resp,
         "orden": tarea.orden,
+        "rrule": tarea.rrule,
     }
 
 
@@ -250,11 +349,13 @@ def crear_tarea(
     resp = payload.get("resp")
     if resp is not None:
         resp = str(resp).strip() or None
+    rrule = _rrule_valido(payload.get("rrule"))
     tarea = Tarea(
         area_id=area_id,
         nombre=nombre,
         resp=resp,
         orden=int(payload.get("orden") or 0),
+        rrule=rrule,
         created_by=username,
     )
     session.add(tarea)
@@ -276,6 +377,8 @@ def editar_tarea(
     if "resp" in payload:
         resp = payload["resp"]
         tarea.resp = (str(resp).strip() or None) if resp is not None else None
+    if "rrule" in payload:
+        tarea.rrule = _rrule_valido(payload["rrule"])
     if "orden" in payload:
         tarea.orden = int(payload["orden"] or 0)
     if "area_id" in payload:
