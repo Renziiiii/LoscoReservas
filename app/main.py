@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
+from slowapi.errors import RateLimitExceeded
 from sqlalchemy.orm import sessionmaker
 
 from app import models  # noqa: F401 — registers models on Base before create_all
@@ -20,11 +21,17 @@ from app.ajustes import (
 from app.config import Settings
 from app.db import Base, make_engine
 from app.auth import router as auth_router, get_current_user
-from app.dash import api_router as dash_api_router, public_router as dash_public_router, router as dash_router
+from app.dash import (
+    api_router as dash_api_router,
+    login_rate_limit_handler,
+    public_router as dash_public_router,
+    router as dash_router,
+)
 from app.estados import asegurar_estados, router as estados_router
 from app.iframe import router as iframe_router
 from app.reservas import router as reservas_router
 from app.sectores import asegurar_columnas_reserva, router as sectores_router
+from app.rate_limit import limiter
 from app.seed_tareas import asegurar_tareas
 from app.tareas import router as tareas_router
 from app.webhooks import router as webhooks_router
@@ -88,6 +95,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker(engine)
     app.state.settings = settings
+    # Login rate limiting (slowapi): decorator-based, shared limiter + 429 handler.
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, login_rate_limit_handler)
     app.state.scheduler = None  # set by lifespan; dash reschedules it on /ajustes saves
     app.include_router(auth_router)
     app.include_router(dash_public_router)

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from sqlalchemy import func, select
@@ -27,6 +27,7 @@ from app.db import get_session
 from app.etiquetas import migrar_etiqueta, sincronizar_estado_reserva
 from app.estados import color_desde_paleta, estado_valido, mapa_etiquetas, normalizar_color
 from app.models import EstadoReserva, Reserva, Sector, TareaPersona, Ubicacion
+from app.rate_limit import LOGIN_LIMIT, limiter
 from app.sectores import (
     crear_sector,
     crear_ubicacion,
@@ -75,6 +76,42 @@ async def _form_dict(request: Request) -> dict:
 # --- login / logout (browser session) ---
 
 
+def _retry_after_login(request: Request) -> int:
+    """Segundos hasta que el bucket de login se libere. slowapi 0.1.10 no
+    lo expone en la excepción: lo calcula del window stats del limiter
+    (view_rate_limit = (RateLimitItem, identificadores), reset_time en
+    epoch). Fallback 60s si el state no está."""
+    import time
+
+    current = getattr(request.state, "view_rate_limit", None)
+    if current is None:
+        return 60
+    item, identifiers = current
+    stats = limiter.limiter.get_window_stats(item, *identifiers)
+    return max(1, int(stats.reset_time - time.time()))
+
+
+def login_rate_limit_handler(request: Request, exc) -> Response:
+    """429 del rate-limit de login: el form del navegador recibe la página
+    de login con mensaje claro (no JSON crudo); las otras rutas reciben
+    JSON con Retry-After (el handler por defecto no lo agrega con
+    headers_enabled=False)."""
+    retry_after = str(_retry_after_login(request))
+    if request.url.path == "/login":
+        return templates.TemplateResponse(
+            request,
+            "login.html",
+            {"error": "Demasiados intentos. Esperá unos minutos y probá de nuevo."},
+            status_code=429,
+            headers={"Retry-After": retry_after},
+        )
+    return JSONResponse(
+        {"error": f"Rate limit exceeded: {exc.detail}"},
+        status_code=429,
+        headers={"Retry-After": retry_after},
+    )
+
+
 @public_router.get("/login")
 def login_page(request: Request):
     if request.cookies.get(SESSION_COOKIE):
@@ -83,6 +120,7 @@ def login_page(request: Request):
 
 
 @public_router.post("/login")
+@limiter.limit(LOGIN_LIMIT)
 def login_submit(request: Request, username: str = Form(...), password: str = Form(...)):
     settings = request.app.state.settings
     if not authenticate(settings, username, password):

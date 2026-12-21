@@ -9,6 +9,17 @@ from app.main import create_app
 TEST_USERS = "valen:testpass123"
 
 
+@pytest.fixture(autouse=True)
+def _limpiar_rate_limit():
+    """El limiter de login es un singleton con storage en memoria: sin este
+    reset, los logins de un test agotan el bucket compartido de la IP
+    `testclient` y bloquean a los tests siguientes."""
+    from app.rate_limit import limiter
+
+    limiter.reset()
+    yield
+
+
 def _make_settings(tmp_path) -> Settings:
     return Settings(
         database_path=tmp_path / "reservas.db",

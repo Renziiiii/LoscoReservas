@@ -14,6 +14,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel
 
+from app.rate_limit import LOGIN_LIMIT, limiter
+
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -90,6 +92,7 @@ def require_admin(
 
 
 @router.post("/login", response_model=TokenBody)
+@limiter.limit(LOGIN_LIMIT)
 def login(request: Request, form: Annotated[OAuth2PasswordRequestForm, Depends()]):
     """OAuth2 password flow login. Returns a bearer access token."""
     settings = request.app.state.settings
