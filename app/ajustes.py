@@ -27,6 +27,24 @@ def _asegurar_columna_rrule(engine: Engine) -> None:
             conn.execute(text("ALTER TABLE tareas_tarea ADD COLUMN rrule TEXT"))
 
 
+def _asegurar_columna_archivada(engine: Engine) -> None:
+    """Idempotent migration (S30): add `archivada` to `tareas_tarea` for
+    databases deployed before the archive feature. DEFAULT 0 keeps every
+    existing task active."""
+    with engine.begin() as conn:
+        columns = [
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(tareas_tarea)")).fetchall()
+        ]
+        if columns and "archivada" not in columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE tareas_tarea ADD COLUMN "
+                    "archivada BOOLEAN NOT NULL DEFAULT 0"
+                )
+            )
+
+
 def _asegurar_columna_etiqueta(engine: Engine) -> None:
     """Idempotent migration: add `etiqueta_confirmada` to `configuracion`
     if it is missing. SQLite's `create_all` does not ALTER existing tables,

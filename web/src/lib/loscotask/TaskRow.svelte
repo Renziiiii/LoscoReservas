@@ -24,6 +24,7 @@
     onEliminarTarea: () => Promise<string | null>;
     onCambiarResp: (resp: string | null) => Promise<string | null>;
     onCambiarRrule: (rrule: string | null) => Promise<string | null>;
+    onArchivarTarea: (archivada: boolean) => Promise<string | null>;
   }
   let {
     tarea,
@@ -39,6 +40,7 @@
     onEliminarTarea,
     onCambiarResp,
     onCambiarRrule,
+    onArchivarTarea,
   }: Props = $props();
 
   const columnas = $derived(
@@ -104,6 +106,16 @@
     ocupado = true;
     error = "";
     const err = await onEliminarTarea();
+    ocupado = false;
+    if (err) error = err;
+  }
+
+  /** S30: archivar/restaurar la tarea en modo edición. */
+  async function archivar(): Promise<void> {
+    if (ocupado) return;
+    ocupado = true;
+    error = "";
+    const err = await onArchivarTarea(!tarea.archivada);
     ocupado = false;
     if (err) error = err;
   }
@@ -305,7 +317,17 @@
               ><path d="M9 7l5 5-5 5" /></svg>
             </button>
           {/if}
-          <span class="line-clamp-2 min-w-0 flex-1 text-sm text-fg">{tarea.nombre}</span>
+          <span
+            class="line-clamp-2 min-w-0 flex-1 text-sm {tarea.archivada
+              ? 'text-muted'
+              : 'text-fg'}"
+          >{tarea.nombre}</span>
+          {#if editable && tarea.archivada}
+            <span
+              data-testid={`task-archivada-${tarea.id}`}
+              class="shrink-0 rounded-md bg-surface-hover px-1.5 py-0.5 text-xs text-muted"
+            >Archivada</span>
+          {/if}
           {#if editable}
             <button
               type="button"
@@ -319,16 +341,30 @@
             </button>
             <button
               type="button"
-              aria-label={`Eliminar tarea ${tarea.nombre}`}
-              title={`Eliminar ${tarea.nombre}`}
+              aria-label={`${tarea.archivada ? `Restaurar tarea ${tarea.nombre}` : `Archivar tarea ${tarea.nombre}`}`}
+              title={tarea.archivada ? `Restaurar ${tarea.nombre}` : `Archivar ${tarea.nombre}`}
               disabled={ocupado}
               onclick={() => {
-                void eliminar();
+                void archivar();
               }}
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md p-0 text-danger-text hover:bg-danger-soft active:scale-[0.97] disabled:opacity-40"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md p-0 text-muted hover:bg-surface-hover hover:text-fg active:scale-[0.97] disabled:opacity-40"
             >
-              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18" /><path d="M5 5v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5" /><path d="M9 9h6v4H9z" /></svg>
             </button>
+            {#if tarea.eliminable}
+              <button
+                type="button"
+                aria-label={`Eliminar tarea ${tarea.nombre}`}
+                title={`Eliminar ${tarea.nombre}`}
+                disabled={ocupado}
+                onclick={() => {
+                  void eliminar();
+                }}
+                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md p-0 text-danger-text hover:bg-danger-soft active:scale-[0.97] disabled:opacity-40"
+              >
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" /></svg>
+              </button>
+            {/if}
           {/if}
         </div>
       {/if}

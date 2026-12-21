@@ -17,6 +17,10 @@ export interface TareaDemo {
 	diasHechos: number;
 	/** RRULE de iCalendar; null = tarea diaria (S25/S27). */
 	rrule: string | null;
+	/** S30: archivada = fuera de uso, visible sólo en modo edición. */
+	archivada: boolean;
+	/** false = tiene historial; en demo siempre se puede eliminar. */
+	eliminable: boolean;
 }
 
 export interface AreaDemo {
@@ -36,7 +40,8 @@ const t = (
 	obs = "",
 	diasHechos = 0,
 	rrule: string | null = null,
-): TareaDemo => ({ id, nombre, resp, obs, diasHechos, rrule });
+	archivada = false,
+): TareaDemo => ({ id, nombre, resp, obs, diasHechos, rrule, archivada, eliminable: true });
 
 export const AREAS_DEMO: AreaDemo[] = [
 	{

@@ -12,6 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from app import models  # noqa: F401 — registers models on Base before create_all
 from app.ajustes import (
     _asegurar_columna_aforo,
+    _asegurar_columna_archivada,
     _asegurar_columna_estado_llegada,
     _asegurar_columna_etiqueta,
     _asegurar_columna_rrule,
@@ -65,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         nonlocal scheduler
         Base.metadata.create_all(engine)
         _asegurar_columna_rrule(engine)
+        _asegurar_columna_archivada(engine)
         _asegurar_columna_etiqueta(engine)
         _asegurar_columna_tag_disparadora(engine)
         _asegurar_columna_horas_sin_interaccion(engine)

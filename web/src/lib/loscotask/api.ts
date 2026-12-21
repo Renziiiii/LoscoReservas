@@ -7,6 +7,10 @@ export interface ApiTarea {
   resp: string | null;
   orden: number;
   rrule: string | null;
+  /** S30: archivada = fuera de uso; se ve sólo en modo edición. */
+  archivada: boolean;
+  /** false = tiene eventos de cumplimiento: el DELETE daría 409. */
+  eliminable: boolean;
 }
 
 export interface ApiArea {

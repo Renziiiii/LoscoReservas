@@ -170,6 +170,9 @@ class Tarea(Base):
     orden: Mapped[int] = mapped_column(Integer, default=0)
     # S25/S27 (L12): RFC 5545 RRULE content; NULL (or empty) = FREQ=DAILY.
     rrule: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
+    # S30: archived tasks stay in the DB with their compliance history but
+    # are hidden from working views; False = active.
+    archivada: Mapped[bool] = mapped_column(Boolean, default=False)
     created_by: Mapped[str] = mapped_column(String(60))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 

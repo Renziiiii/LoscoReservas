@@ -34,6 +34,7 @@
     onEliminarTarea: (tareaId: string) => Promise<string | null>;
     onCambiarRespTarea: (tareaId: string, resp: string | null) => Promise<string | null>;
     onCambiarRruleTarea: (tareaId: string, rrule: string | null) => Promise<string | null>;
+    onArchivarTarea: (tareaId: string, archivada: boolean) => Promise<string | null>;
   }
   let {
     area,
@@ -59,6 +60,7 @@
     onEliminarTarea,
     onCambiarRespTarea,
     onCambiarRruleTarea,
+    onArchivarTarea,
   }: Props = $props();
 
   const columnas = $derived(
@@ -345,6 +347,7 @@
               onEliminarTarea={() => onEliminarTarea(t.id)}
               onCambiarResp={(resp) => onCambiarRespTarea(t.id, resp)}
               onCambiarRrule={(rrule) => onCambiarRruleTarea(t.id, rrule)}
+              onArchivarTarea={(archivada) => onArchivarTarea(t.id, archivada)}
             />
           {/each}
         {/each}

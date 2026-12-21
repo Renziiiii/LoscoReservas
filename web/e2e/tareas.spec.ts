@@ -33,6 +33,8 @@ type TareaApi = {
   resp: string | null;
   orden: number;
   rrule?: string | null;
+  archivada?: boolean;
+  eliminable?: boolean;
 };
 type AreaApi = {
   id: number;
@@ -56,9 +58,13 @@ type TareasMockState = {
   nextId: number;
 };
 
-function normalizarAreas(areas: AreaApi[]): AreaApi[] {
+function normalizarAreas(areas: AreaApi[], checks: CheckApi[] = []): AreaApi[] {
+  const conEventos = new Set(checks.map((c) => c.tarea_id));
   return areas
-    .map((a) => ({ ...a, tareas: a.tareas.map((t) => ({ ...t })) }))
+    .map((a) => ({
+      ...a,
+      tareas: a.tareas.map((t) => ({ ...t, eliminable: !conEventos.has(t.id) })),
+    }))
     .sort((a, b) => a.orden - b.orden || a.id - b.id);
 }
 
@@ -87,7 +93,7 @@ async function mockTareasApi(
       route.fulfill({ status, json: data });
 
     if (method === "GET" && path === "/areas") {
-      return json(normalizarAreas(state.areas));
+      return json(normalizarAreas(state.areas, state.checks));
     }
     if (method === "POST" && path === "/areas") {
       const nueva: AreaApi = {
@@ -134,6 +140,8 @@ async function mockTareasApi(
         resp: body?.resp ? String(body.resp) : null,
         orden: Number(body?.orden ?? 0),
         rrule: body?.rrule ? String(body.rrule) : null,
+        archivada: false,
+        eliminable: true,
       };
       area.tareas.push(nueva);
       return json(nueva, 201);
@@ -155,6 +163,7 @@ async function mockTareasApi(
         if ("nombre" in body) tarea.nombre = String(body.nombre).trim();
         if ("resp" in body) tarea.resp = body.resp ? String(body.resp) : null;
         if ("rrule" in body) tarea.rrule = body.rrule ? String(body.rrule) : null;
+        if ("archivada" in body) tarea.archivada = Boolean(body.archivada);
         if ("area_id" in body) {
           const destino = state.areas.find((a) => a.id === Number(body.area_id));
           if (!destino) return json({ detail: "área no encontrada" }, 404);
@@ -164,7 +173,10 @@ async function mockTareasApi(
             destino.tareas.push(tarea);
           }
         }
-        return json(tarea);
+        return json({
+          ...tarea,
+          eliminable: !state.checks.some((c) => c.tarea_id === id),
+        });
       }
       if (method === "DELETE") {
         if (state.checks.some((c) => c.tarea_id === id)) {
@@ -189,6 +201,15 @@ async function mockTareasApi(
       const tareaId = Number(checkMatch[1]);
       const fecha = checkMatch[2];
       const hecho = Boolean(body?.hecho);
+      const tareaDelCheck = state.areas
+        .flatMap((a) => a.tareas)
+        .find((t) => t.id === tareaId);
+      if (tareaDelCheck?.archivada) {
+        return json(
+          { detail: "la tarea está archivada: no se pueden registrar checks" },
+          409,
+        );
+      }
       state.checks = state.checks.filter(
         (c) => !(c.tarea_id === tareaId && c.fecha === fecha),
       );
@@ -889,6 +910,94 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await terrazaNorte.getByRole("button", { name: "Eliminar área Terraza Norte" }).click();
     await expect(page.getByRole("button", { name: "Eliminar área Terraza Norte" })).toHaveCount(0);
     await expect(box(page, "10")).toBeVisible();
+  });
+
+  test("S30: archivar oculta la tarea del listado y restaurar la devuelve", async ({
+    page,
+  }) => {
+    const { estado } = await openTareas(page, "cuqui", {
+      isAdmin: true,
+      tareas: {
+        areas: [
+          {
+            id: 10,
+            nombre: "Caja",
+            color: "#e54666",
+            orden: 0,
+            tareas: [
+              { id: 101, area_id: 10, nombre: "Abrir caja", resp: null, orden: 0 },
+            ],
+          },
+        ],
+        personas: [],
+      },
+    });
+
+    // En edición: Archivar deja chip + fila atenuada; PATCH archivada=true.
+    await activarEdicion(page);
+    const caja = box(page, "10");
+    const fila = tarea(page, "101");
+    await fila.getByRole("button", { name: "Archivar tarea Abrir caja" }).click();
+    await expect(caja.getByTestId("task-archivada-101")).toContainText("Archivada");
+    expect(estado?.requests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          method: "PATCH",
+          path: "/tareas/101",
+          body: { archivada: true },
+        }),
+      ]),
+    );
+
+    // Fuera de edición: la archivada desaparece del listado diario.
+    await page.getByRole("button", { name: "Tareas" }).click();
+    await expect(tarea(page, "101")).toHaveCount(0);
+
+    // En edición vuelve a verse (atenuada) y Restaurar la devuelve.
+    await activarEdicion(page);
+    await expect(caja.getByTestId("task-archivada-101")).toBeVisible();
+    await fila.getByRole("button", { name: "Restaurar tarea Abrir caja" }).click();
+    await expect(caja.getByTestId("task-archivada-101")).toHaveCount(0);
+    await page.getByRole("button", { name: "Tareas" }).click();
+    await expect(tarea(page, "101")).toBeVisible();
+  });
+
+  test("S30: el basurero se oculta cuando la tarea tiene historial", async ({
+    page,
+  }) => {
+    await openTareas(page, "cuqui", {
+      isAdmin: true,
+      tareas: {
+        areas: [
+          {
+            id: 10,
+            nombre: "Caja",
+            color: "#e54666",
+            orden: 0,
+            tareas: [
+              { id: 101, area_id: 10, nombre: "Con historial", resp: null, orden: 0 },
+              { id: 102, area_id: 10, nombre: "Sin historial", resp: null, orden: 1 },
+            ],
+          },
+        ],
+        checks: [
+          { tarea_id: 101, fecha: "2026-12-18", hecho: true, actualizado_por: "cuqui" },
+        ],
+        personas: [],
+      },
+    });
+
+    await activarEdicion(page);
+    await expect(
+      page.getByRole("button", { name: "Eliminar tarea Con historial" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Eliminar tarea Sin historial" }),
+    ).toBeVisible();
+    // Archivar/restaurar sigue disponible para ambas.
+    await expect(
+      page.getByRole("button", { name: "Archivar tarea Con historial" }),
+    ).toBeVisible();
   });
 
   test("L11: el responsable de una tarea existente se cambia inline en modo edición", async ({ page }) => {

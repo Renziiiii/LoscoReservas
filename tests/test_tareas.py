@@ -634,3 +634,172 @@ def test_migracion_rrule_en_base_previa(tmp_path):
     _asegurar_columna_rrule(engine)
     columnas_re = [c["name"] for c in inspect(engine).get_columns("tareas_tarea")]
     assert columnas_re.count("rrule") == 1
+
+
+# --- Archivo de tareas (S30): archivar en vez de borrar ---
+
+
+def test_crear_tarea_devuelve_archivada_false(env):
+    """Toda tarea nueva nace activa; el flag es visible en la API."""
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+    assert tarea["archivada"] is False
+    fila = client.get("/api/tareas/areas").json()[0]["tareas"][0]
+    assert fila["archivada"] is False
+
+
+def test_archivar_y_restaurar_tarea(env):
+    """PATCH archivada=true archiva, false restaura; el listado lo refleja."""
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+
+    response = client.patch(
+        f"/api/tareas/tareas/{tarea['id']}", json={"archivada": True}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["archivada"] is True
+    fila = client.get("/api/tareas/areas").json()[0]["tareas"][0]
+    assert fila["archivada"] is True
+
+    response = client.patch(
+        f"/api/tareas/tareas/{tarea['id']}", json={"archivada": False}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["archivada"] is False
+
+
+def test_archivada_rechaza_valor_no_booleano(env):
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+    response = client.patch(
+        f"/api/tareas/tareas/{tarea['id']}", json={"archivada": "si"}
+    )
+    assert response.status_code == 422, response.text
+    fila = client.get("/api/tareas/areas").json()[0]["tareas"][0]
+    assert fila["archivada"] is False
+
+
+def test_marcar_check_tarea_archivada_rechazada(env):
+    """Una tarea archivada no acepta nuevos checks ni genera eventos: quedó
+    fuera de uso, su historial queda congelado."""
+    import sqlite3
+
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+    client.patch(f"/api/tareas/tareas/{tarea['id']}", json={"archivada": True})
+
+    response = client.put(
+        f"/api/tareas/checks/{tarea['id']}/2025-01-10", json={"hecho": True}
+    )
+    assert response.status_code == 409, response.text
+    assert "archivada" in response.json()["detail"].lower()
+
+    con = sqlite3.connect(env["db"])
+    con.row_factory = sqlite3.Row
+    eventos = con.execute(
+        "SELECT COUNT(*) AS n FROM tareas_evento WHERE tarea_id = ?", (tarea["id"],)
+    ).fetchone()["n"]
+    checks = con.execute(
+        "SELECT COUNT(*) AS n FROM tareas_check WHERE tarea_id = ?", (tarea["id"],)
+    ).fetchone()["n"]
+    con.close()
+    assert eventos == 0
+    assert checks == 0
+
+
+def test_archivada_no_bloquea_otras_ediciones(env):
+    """Archivar y editar otros campos son cambios independientes."""
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+    response = client.patch(
+        f"/api/tareas/tareas/{tarea['id']}", json={"archivada": True, "nombre": "Cierre"}
+    )
+    assert response.status_code == 200, response.text
+    fila = response.json()
+    assert fila["archivada"] is True
+    assert fila["nombre"] == "Cierre"
+
+
+def test_eliminar_tarea_archivada_sin_eventos_ok(env):
+    """El archivo no cambia la regla de borrado: sin eventos se elimina."""
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+    client.patch(f"/api/tareas/tareas/{tarea['id']}", json={"archivada": True})
+    response = client.delete(f"/api/tareas/tareas/{tarea['id']}")
+    assert response.status_code == 200, response.text
+    assert client.get("/api/tareas/areas").json()[0]["tareas"] == []
+
+
+def test_eliminable_sin_eventos_true(env):
+    """Una tarea sin eventos es eliminable y la API lo reporta."""
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea = _crear_tarea(client, area["id"])
+    assert tarea["eliminable"] is True
+    fila = client.get("/api/tareas/areas").json()[0]["tareas"][0]
+    assert fila["eliminable"] is True
+    fila = client.patch(
+        f"/api/tareas/tareas/{tarea['id']}", json={"orden": 1}
+    ).json()
+    assert fila["eliminable"] is True
+
+
+def test_eliminable_con_eventos_false(env):
+    """Un evento de cumplimiento vuelve la tarea ineliminable: es la señal
+    que oculta el botón de basurero en el SPA (misma regla del DELETE)."""
+    client = _admin(env)
+    area = _crear_area(client)
+    tarea_a = _crear_tarea(client, area["id"], nombre="Con historial")
+    tarea_b = _crear_tarea(client, area["id"], nombre="Sin historial")
+
+    response = client.put(
+        f"/api/tareas/checks/{tarea_a['id']}/2025-01-10", json={"hecho": True}
+    )
+    assert response.status_code == 200, response.text
+
+    filas = client.get("/api/tareas/areas").json()[0]["tareas"]
+    por_nombre = {f["nombre"]: f for f in filas}
+    assert por_nombre["Con historial"]["eliminable"] is False
+    assert por_nombre["Sin historial"]["eliminable"] is True
+
+    fila = client.patch(
+        f"/api/tareas/tareas/{tarea_a['id']}", json={"nombre": "Renombrada"}
+    ).json()
+    assert fila["eliminable"] is False
+
+
+def test_migracion_archivada_en_base_previa(tmp_path):
+    """Una DB creada antes del archivo recibe la columna `archivada` por la
+    migración idempotente; DEFAULT 0 mantiene las tareas activas."""
+    from sqlalchemy import create_engine, inspect, text
+
+    from app.ajustes import _asegurar_columna_archivada
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'legada.db'}")
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TABLE tareas_tarea ("
+                "id INTEGER PRIMARY KEY, area_id INTEGER NOT NULL, "
+                "nombre VARCHAR(200) NOT NULL, resp VARCHAR(80), "
+                "orden INTEGER NOT NULL DEFAULT 0, created_by VARCHAR(80), "
+                "created_at DATETIME)"
+            )
+        )
+    columnas_antes = [c["name"] for c in inspect(engine).get_columns("tareas_tarea")]
+    assert "archivada" not in columnas_antes
+
+    _asegurar_columna_archivada(engine)
+    columnas = [c["name"] for c in inspect(engine).get_columns("tareas_tarea")]
+    assert "archivada" in columnas
+
+    # Segunda pasada: idempotente (no rompe, no duplica).
+    _asegurar_columna_archivada(engine)
+    columnas_re = [c["name"] for c in inspect(engine).get_columns("tareas_tarea")]
+    assert columnas_re.count("archivada") == 1

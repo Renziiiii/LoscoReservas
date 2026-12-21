@@ -231,6 +231,8 @@
         obs: "",
         diasHechos: 0,
         rrule: t.rrule ?? null,
+        archivada: t.archivada ?? false,
+        eliminable: t.eliminable ?? true,
       })),
     };
   }
@@ -483,7 +485,10 @@
 
   let resumen = $derived.by(() =>
     areasOrdenadas.map((a) => {
-      const delDia = a.tareas.filter((t) => ocurre(t.rrule, fecha));
+      // S30: las archivadas quedaron fuera de uso; no cuentan ni acá.
+      const delDia = a.tareas.filter(
+        (t) => !t.archivada && ocurre(t.rrule, fecha),
+      );
       return {
         ...a,
         total: delDia.length,
@@ -495,6 +500,7 @@
     areasOrdenadas.map((a) => {
       let hechas = 0;
       for (const t of a.tareas) {
+        if (t.archivada) continue;
         for (const d of dias) {
           if (ocurre(t.rrule, d.iso) && estaHecha(t, d.iso)) hechas++;
         }
@@ -511,6 +517,7 @@
     let n = 0;
     for (const a of areasOrdenadas) {
       for (const t of a.tareas) {
+        if (t.archivada) continue;
         for (const d of dias) {
           if (ocurre(t.rrule, d.iso)) n++;
         }
@@ -559,6 +566,9 @@
 
   function tareasVisibles(area: AreaDemo): TareaDemo[] {
     return area.tareas
+      // S30: las archivadas se ven sólo en modo edición, para poder
+      // restaurarlas; el resto de vistas las oculta.
+      .filter((t) => (editable ? true : !t.archivada))
       .filter((t) => (encargadoFiltro ? t.resp === encargadoFiltro : true))
       .filter((t) =>
         soloPendientes
@@ -715,6 +725,19 @@
   ): Promise<string | null> {
     const err = await pedir(`/api/tareas/tareas/${tareaId}`, "PATCH", {
       nombre: nombre.trim(),
+    });
+    if (err) return err;
+    await recargarAreas();
+    return null;
+  }
+
+  /** S30: archivar/restaurar una tarea (PATCH archivada). */
+  async function archivarTarea(
+    tareaId: string,
+    archivada: boolean,
+  ): Promise<string | null> {
+    const err = await pedir(`/api/tareas/tareas/${tareaId}`, "PATCH", {
+      archivada,
     });
     if (err) return err;
     await recargarAreas();
@@ -927,6 +950,7 @@
           onEliminarTarea={eliminarTarea}
           onCambiarRespTarea={cambiarRespTarea}
           onCambiarRruleTarea={cambiarRruleTarea}
+          onArchivarTarea={archivarTarea}
         />
         {#if editable}
           <div>

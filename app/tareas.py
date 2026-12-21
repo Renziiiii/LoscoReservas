@@ -193,7 +193,24 @@ def _tarea_por_id(session: Session, tarea_id: int) -> Tarea:
     return tarea
 
 
-def _fila_area(area: TareaArea, tareas: list[Tarea]) -> dict:
+def _ids_con_eventos(session: Session) -> set[int]:
+    """IDs de tareas con al menos un evento de cumplimiento (S30): la misma
+    regla que el guard del DELETE, expuesta para que el SPA oculte el botón
+    de eliminar cuando la tarea no puede borrarse."""
+    return set(session.scalars(select(TareaEvento.tarea_id).distinct()).all())
+
+
+def _tarea_eliminable(session: Session, tarea: Tarea) -> bool:
+    return not session.scalar(
+        select(func.count()).select_from(TareaEvento).where(
+            TareaEvento.tarea_id == tarea.id
+        )
+    )
+
+
+def _fila_area(
+    area: TareaArea, tareas: list[Tarea], ids_con_eventos: set[int]
+) -> dict:
     return {
         "id": area.id,
         "nombre": area.nombre,
@@ -207,13 +224,15 @@ def _fila_area(area: TareaArea, tareas: list[Tarea]) -> dict:
                 "resp": t.resp,
                 "orden": t.orden,
                 "rrule": t.rrule,
+                "archivada": bool(t.archivada),
+                "eliminable": t.id not in ids_con_eventos,
             }
             for t in tareas
         ],
     }
 
 
-def _fila_tarea(tarea: Tarea) -> dict:
+def _fila_tarea(tarea: Tarea, eliminable: bool) -> dict:
     return {
         "id": tarea.id,
         "area_id": tarea.area_id,
@@ -221,6 +240,8 @@ def _fila_tarea(tarea: Tarea) -> dict:
         "resp": tarea.resp,
         "orden": tarea.orden,
         "rrule": tarea.rrule,
+        "archivada": bool(tarea.archivada),
+        "eliminable": eliminable,
     }
 
 
@@ -246,10 +267,11 @@ def listar_areas(session: Session = Depends(get_session)):
         select(TareaArea).order_by(TareaArea.orden, TareaArea.id)
     ).all()
     tareas = session.scalars(select(Tarea).order_by(Tarea.orden, Tarea.id)).all()
+    con_eventos = _ids_con_eventos(session)
     por_area: dict[int, list[Tarea]] = {}
     for tarea in tareas:
         por_area.setdefault(tarea.area_id, []).append(tarea)
-    return [_fila_area(a, por_area.get(a.id, [])) for a in areas]
+    return [_fila_area(a, por_area.get(a.id, []), con_eventos) for a in areas]
 
 
 @router.post("/areas", status_code=201, summary="Crear un área (admin)")
@@ -271,7 +293,7 @@ def crear_area(
     session.add(area)
     _commit_o_409(session, f"ya existe el área {nombre!r}")
     session.refresh(area)
-    return _fila_area(area, [])
+    return _fila_area(area, [], set())
 
 
 @router.patch("/areas/{area_id}", summary="Editar un área (admin)")
@@ -303,7 +325,7 @@ def editar_area(
     tareas = session.scalars(
         select(Tarea).where(Tarea.area_id == area.id).order_by(Tarea.orden, Tarea.id)
     ).all()
-    return _fila_area(area, list(tareas))
+    return _fila_area(area, list(tareas), _ids_con_eventos(session))
 
 
 @router.delete("/areas/{area_id}", summary="Eliminar un área vacía (admin)")
@@ -361,7 +383,7 @@ def crear_tarea(
     session.add(tarea)
     session.commit()
     session.refresh(tarea)
-    return _fila_tarea(tarea)
+    return _fila_tarea(tarea, _tarea_eliminable(session, tarea))
 
 
 @router.patch("/tareas/{tarea_id}", summary="Editar una tarea (admin)")
@@ -389,9 +411,14 @@ def editar_tarea(
         if session.get(TareaArea, nuevo_area_id) is None:
             raise HTTPException(status_code=404, detail="área no encontrada")
         tarea.area_id = nuevo_area_id
+    if "archivada" in payload:
+        archivada = payload["archivada"]
+        if not isinstance(archivada, bool):
+            raise HTTPException(status_code=422, detail="archivada debe ser booleano")
+        tarea.archivada = archivada
     session.commit()
     session.refresh(tarea)
-    return _fila_tarea(tarea)
+    return _fila_tarea(tarea, _tarea_eliminable(session, tarea))
 
 
 @router.delete("/tareas/{tarea_id}", summary="Eliminar una tarea sin eventos (admin)")
@@ -440,6 +467,13 @@ def marcar_check(
     if not isinstance(hecho, bool):
         raise HTTPException(status_code=422, detail="hecho debe ser booleano")
     tarea = _tarea_por_id(session, tarea_id)
+    # S30: una tarea archivada quedó fuera de uso; no acepta nuevos checks
+    # (ni eventos) para no mezclar su historial con actividad posterior.
+    if tarea.archivada:
+        raise HTTPException(
+            status_code=409,
+            detail="la tarea está archivada: no se pueden registrar checks",
+        )
 
     check = session.scalar(
         select(TareaCheck).where(
