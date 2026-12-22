@@ -3,7 +3,9 @@
   import {
     cargarEstados,
     cargarSectores,
+    esSesionVencida,
     ESTADOS,
+    irAlLogin,
     nombresDeEstados,
     sectoresConfigurados,
     ubicacionesDeSector,
@@ -207,6 +209,10 @@
   onMount(async () => {
     try {
       const r = await fetch("/api/auth/me");
+      if (esSesionVencida(r)) {
+        irAlLogin();
+        return;
+      }
       if (r.ok) {
         const me = (await r.json()) as { username?: string; is_admin?: boolean };
         usuario = me.username ?? null;
@@ -255,6 +261,10 @@
     }
     try {
       const res = await fetch(`/api/reservas?${params}`);
+      if (esSesionVencida(res)) {
+        irAlLogin();
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
@@ -419,6 +429,9 @@
         avisar(modo === "crear" ? "reserva creada" : "reserva guardada");
         reemplazarLocal(guardada);
         if (modo === "crear") cerrar();
+      } else if (esSesionVencida(res)) {
+        irAlLogin();
+        return;
       } else {
         const data = await res.json().catch(() => null);
         const msjs = (data?.detail ?? [])
@@ -449,6 +462,10 @@
     const id = seleccionada.id;
     try {
       const res = await fetch(`/api/reservas/${id}`, { method: "DELETE" });
+      if (esSesionVencida(res)) {
+        irAlLogin();
+        return;
+      }
       if (res.status === 204) {
         avisar(`reserva #${id} eliminada`);
         reservas = reservas.filter((r) => r.id !== id);
@@ -467,6 +484,10 @@
   async function abrirChat(r: Reserva) {
     try {
       const res = await fetch(`/api/reservas/${r.id}/chat`);
+      if (esSesionVencida(res)) {
+        irAlLogin();
+        return;
+      }
       if (!res.ok) {
         avisar(`no se pudo buscar el chat (${res.status})`, "err");
         return;
@@ -491,6 +512,9 @@
       if (res.ok) {
         avisar(`reserva #${id} → ${fecha} ${hora}`);
         reemplazarLocal(await res.json());
+      } else if (esSesionVencida(res)) {
+        irAlLogin();
+        return;
       } else {
         avisar(`no se pudo mover la reserva #${id} (${res.status})`, "err");
         await cargarReservas();
@@ -515,6 +539,9 @@
       if (res.ok) {
         avisar(`llegada marcada · ${r.nombre}`);
         reemplazarLocal(await res.json());
+      } else if (esSesionVencida(res)) {
+        irAlLogin();
+        return;
       } else {
         avisar(`no se pudo marcar la llegada de ${r.nombre} (${res.status})`, "err");
       }
@@ -538,6 +565,10 @@
     // Sin la API, quedan los fallbacks (120 / sin estado).
     try {
       const res = await fetch("/api/ajustes");
+      if (esSesionVencida(res)) {
+        irAlLogin();
+        return;
+      }
       if (res.ok) {
         const a = await res.json();
         if (typeof a.aforo === "number" && a.aforo > 0) aforo = a.aforo;

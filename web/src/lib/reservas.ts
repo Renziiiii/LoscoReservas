@@ -78,6 +78,18 @@ export interface SectorConfig {
 export const CAPACIDAD_AVISO = 80;
 export const CAPACIDAD_MAXIMA = 100;
 
+/** Reporte de Valen 2026-12-22: con la cookie vencida el dashboard se
+ * quedaba mudo (calendario "vacío", "logueado pero a la vez no"). Un 401
+ * de la API significa sesión vencida: ir al login, que explica el
+ * motivo y deja re-entrar limpio. */
+export function esSesionVencida(res: Response): boolean {
+  return res.status === 401;
+}
+
+export function irAlLogin(): void {
+  window.location.href = "/login?expiro=1";
+}
+
 /** Colores de los 3 estados base: fallback permanente si el backend no
  * responde o aún no cargó la lista configurable. */
 export const COLORES_ESTADO: Record<string, EstiloEstado> = {

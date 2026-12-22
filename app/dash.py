@@ -7,6 +7,7 @@ and swap-in-place behavior via the HX-Request header.
 from pathlib import Path
 
 import httpx
+import jwt
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
@@ -114,9 +115,26 @@ def login_rate_limit_handler(request: Request, exc) -> Response:
 
 @public_router.get("/login")
 def login_page(request: Request):
-    if request.cookies.get(SESSION_COOKIE):
+    # Valen 2026-12-22: con la cookie vencida el usuario no podía llegar a
+    # este form (bounce a "/" con el calendario vacío). Se valida el
+    # token, no la mera presencia de la cookie: vencido/inválido → form.
+    token = request.cookies.get(SESSION_COOKIE)
+    error = "Tu sesión venció. Entrá de nuevo." if request.query_params.get("expiro") else None
+    if token is None:
+        return templates.TemplateResponse(request, "login.html", {"error": error})
+    settings = request.app.state.settings
+    try:
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
+        valido = payload.get("sub") in settings.user_map
+    except jwt.PyJWTError:
+        valido = False
+    if valido:
         return RedirectResponse("/", status_code=303)
-    return templates.TemplateResponse(request, "login.html", {"error": None})
+    # Cookie vencida o inválida: mostrar el form y limpiar la cookie para
+    # que el redirect post-login no vuelva a rebotar.
+    response = templates.TemplateResponse(request, "login.html", {"error": error})
+    response.delete_cookie(SESSION_COOKIE)
+    return response
 
 
 @public_router.post("/login")

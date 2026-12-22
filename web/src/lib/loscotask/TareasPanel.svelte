@@ -19,6 +19,7 @@
   } from "./api";
   import AreaBox from "./AreaBox.svelte";
   import { ocurre } from "./rrule";
+  import { esSesionVencida, irAlLogin } from "../reservas";
 
   interface Props {
     usuario: string | null;
@@ -253,6 +254,7 @@
       const res = await fetch(
         `/api/tareas/checks?desde=${desde}&hasta=${hasta}`,
       );
+      if (esSesionVencida(res)) return irAlLogin();
       if (!res.ok) return;
       const data = (await res.json()) as unknown;
       if (!Array.isArray(data) || seq !== checksSeq || !modoApi) return;
@@ -275,6 +277,7 @@
   async function cargarAreasApi(): Promise<void> {
     try {
       const res = await fetch("/api/tareas/areas");
+      if (esSesionVencida(res)) return irAlLogin();
       if (!res.ok) return;
       const data = (await res.json()) as unknown;
       if (!Array.isArray(data)) return;
@@ -290,6 +293,7 @@
   async function recargarAreas(): Promise<void> {
     try {
       const res = await fetch("/api/tareas/areas");
+      if (esSesionVencida(res)) return irAlLogin();
       if (!res.ok) return;
       const data = (await res.json()) as unknown;
       if (!Array.isArray(data)) return;
@@ -304,6 +308,7 @@
   async function cargarPersonas(): Promise<void> {
     try {
       const res = await fetch("/api/tareas/personas");
+      if (esSesionVencida(res)) return irAlLogin();
       if (!res.ok) return;
       const data = (await res.json()) as unknown;
       if (Array.isArray(data)) personas = data as ApiPersona[];
@@ -401,6 +406,10 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ hecho: nuevo }),
         });
+        if (esSesionVencida(res)) {
+          irAlLogin();
+          return;
+        }
         if (!res.ok) {
           await cargarChecks();
           return;
@@ -620,6 +629,10 @@
           body !== undefined ? { "Content-Type": "application/json" } : {},
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
+      if (esSesionVencida(res)) {
+        irAlLogin();
+        return null;
+      }
       if (res.ok) return null;
       const data = await res.json().catch(() => null);
       return detalleError(data, res.status);

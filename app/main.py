@@ -35,6 +35,7 @@ from app.sectores import asegurar_columnas_reserva, router as sectores_router
 from app.rate_limit import limiter
 from app.security_headers import SecurityHeadersMiddleware, router as security_router
 from app.seed_tareas import asegurar_tareas
+from app.session_renewal import SessionRenewalMiddleware
 from app.tareas import router as tareas_router
 from app.webhooks import router as webhooks_router
 
@@ -104,6 +105,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Security headers (audit finding 4): nosniff/referrer-policy always,
     # X-Frame-Options DENY outside the iframe embed, Report-Only CSP on HTML.
     app.add_middleware(SecurityHeadersMiddleware)
+    # Sliding sessions: near-expiry cookie tokens get a fresh Set-Cookie.
+    app.add_middleware(SessionRenewalMiddleware)
     app.state.scheduler = None  # set by lifespan; dash reschedules it on /ajustes saves
     app.include_router(auth_router)
     app.include_router(security_router)
