@@ -14,15 +14,18 @@ export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: "http://localhost:5174",
     launchOptions: { executablePath: "/usr/bin/chromium" },
     viewport: { width: 1280, height: 800 },
     screenshot: "only-on-failure",
   },
   webServer: {
-    command: "npx vite --port 5173 --strictPort",
-    port: 5173,
-    reuseExistingServer: true,
+    // Puerto propio (5174) + VITE_E2E=1 (sin proxy a :8000): la suite no
+    // depende del backend real ni choca con el `npm run dev` del usuario,
+    // que puede estar corriendo en 5173 con el proxy activo.
+    command: "VITE_E2E=1 npx vite --port 5174 --strictPort",
+    port: 5174,
+    reuseExistingServer: false,
     timeout: 30_000,
   },
 });

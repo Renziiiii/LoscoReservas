@@ -21,9 +21,14 @@ export default defineConfig({
     },
   },
   server: {
-    proxy: {
-      // En dev (`npm run dev`), la API real corre en :8000 (uvicorn).
-      "/api": "http://localhost:8000",
-    },
+    // En dev (`npm run dev`), la API real corre en :8000 (uvicorn).
+    // E2E (VITE_E2E=1, ver playwright.config.ts): SIN proxy — la suite
+    // mockea la API con page.route y los fetches no mockeados deben dar
+    // 404 (fallback del SPA), nunca golpear un backend real: con el
+    // uvicorn del usuario arriba, un 401 real de /api/auth/me hacía que
+    // el dashboard redirigiera al login y rompía 69 tests.
+    proxy: process.env.VITE_E2E
+      ? undefined
+      : { "/api": "http://localhost:8000" },
   },
 });
