@@ -962,6 +962,31 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(tarea(page, "101")).toBeVisible();
   });
 
+  test("S30: el encabezado de Período queda centrado y el label en mayúsculas", async ({
+    page,
+  }) => {
+    await openTareas(page, "cuqui", {
+      tareas: {
+        areas: [
+          {
+            id: 10,
+            nombre: "Caja",
+            color: "#e54666",
+            orden: 0,
+            tareas: [],
+          },
+        ],
+        personas: [],
+      },
+    });
+
+    // Mismo encabezado que Reservas: label uppercase + fecha centrada.
+    const rango = page.getByTestId("rango-semana");
+    expect(await rango.evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
+    const label = page.getByRole("heading", { name: "Período" });
+    expect(await label.evaluate((el) => getComputedStyle(el).textTransform)).toBe("uppercase");
+  });
+
   test("S30: el basurero se oculta cuando la tarea tiene historial", async ({
     page,
   }) => {

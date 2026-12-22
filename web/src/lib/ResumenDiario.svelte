@@ -303,6 +303,14 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
           aria-label="Día anterior"
           onclick={() => (fecha = diaVecino(-1))}
         ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="h-3.5 w-3.5"><path d="M15 19l-7-7 7-7" /></svg></button>
+        <!-- L11: como en Tareas, «Hoy» entre las flechas salta al día actual. -->
+        <button
+          type="button"
+          data-testid="boton-hoy"
+          class="rounded border border-line px-2 py-0.5 text-xs text-muted hover:bg-surface-hover"
+          aria-label="Ir a hoy"
+          onclick={() => (fecha = hoyISO())}
+        >Hoy</button>
         <button
           type="button"
           class="rounded border border-line px-2 py-0.5 text-xs text-muted hover:bg-surface-hover"
@@ -311,7 +319,7 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
         ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="h-3.5 w-3.5"><path d="M9 5l7 7-7 7" /></svg></button>
       </div>
     </div>
-    <div>
+    <div class="text-center">
       <p class="text-3xl text-fg" data-testid="dia-semana">{diaSemana}</p>
       <p class="mt-1 text-sm text-muted" data-testid="fecha-larga">{fechaLarga}</p>
     </div>

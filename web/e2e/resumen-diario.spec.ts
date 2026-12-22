@@ -191,6 +191,25 @@ test.describe("Resumen Diario", () => {
     await expect(page.getByRole("tab", { name: "Mes" })).toHaveAttribute("aria-selected", "false");
   });
 
+  test("Fecha de servicio: «Hoy» entre flechas y bloque de fecha centrado", async ({ page }) => {
+    await mockDashboardApi(page);
+    await page.goto("/static/calendar/index.html");
+
+    // El bloque Martes + fecha larga queda centrado en la tarjeta.
+    const dia = page.getByTestId("dia-semana");
+    const fechaLarga = page.getByTestId("fecha-larga");
+    expect(await dia.evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
+    expect(await fechaLarga.evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
+
+    // Como en Tareas: «Hoy» entre las flechas vuelve al día actual.
+    await page.getByRole("button", { name: "Día anterior" }).click();
+    await page.getByRole("button", { name: "Ir a hoy" }).click();
+    const hoy = new Date().toLocaleDateString("es", { weekday: "long" });
+    await expect(dia).toHaveText(
+      hoy.charAt(0).toLocaleUpperCase("es") + hoy.slice(1),
+    );
+  });
+
   test("los totales del día salen de los datos (reservas, señas, personas, %, sectores)", async ({ page }) => {
     await mockDashboardApi(page);
     await page.goto("/static/calendar/index.html");

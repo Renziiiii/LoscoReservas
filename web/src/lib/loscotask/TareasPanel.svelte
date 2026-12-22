@@ -774,14 +774,11 @@
       <div class="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
         <!-- Período -->
         <div class="p-6">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <h2 class="text-xs text-muted">Período</h2>
-              <!-- L12: mismas clases que el "Viernes" de ResumenDiario
-              (text-3xl + fecha text-sm) para que ambos paneles coincidan. -->
-              <p class="text-3xl text-fg">{tituloPeriodo}</p>
-              <p data-testid="rango-semana" class="mt-1 text-sm text-muted">{subtituloPeriodo}</p>
-            </div>
+          <!-- S30: misma anatomía que ResumenDiario — label arriba a la
+          izquierda con las flechas a la derecha, y el bloque de fecha
+          centrado debajo. -->
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-[10px] font-semibold uppercase tracking-wider text-muted">Período</h2>
             <!-- S21.1: flechas ‹ › con el botón bordeado de ResumenDiario
             (mismo estilo en Por día y Por semana). -->
             <div class="flex shrink-0 items-center gap-1">
@@ -813,6 +810,12 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="h-3.5 w-3.5"><path d="M9 5l7 7-7 7" /></svg>
               </button>
             </div>
+          </div>
+          <!-- L12: mismas clases que el "Viernes" de ResumenDiario
+          (text-3xl + fecha text-sm) para que ambos paneles coincidan. -->
+          <div class="mt-5 text-center">
+            <p class="text-3xl text-fg">{tituloPeriodo}</p>
+            <p data-testid="rango-semana" class="mt-1 text-sm text-muted">{subtituloPeriodo}</p>
           </div>
 
           <!-- L15: el selector de modo vive en el HEADER (App.svelte),
