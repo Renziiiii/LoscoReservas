@@ -33,6 +33,7 @@ from app.iframe import router as iframe_router
 from app.reservas import router as reservas_router
 from app.sectores import asegurar_columnas_reserva, router as sectores_router
 from app.rate_limit import limiter
+from app.security_headers import SecurityHeadersMiddleware, router as security_router
 from app.seed_tareas import asegurar_tareas
 from app.tareas import router as tareas_router
 from app.webhooks import router as webhooks_router
@@ -100,8 +101,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Login rate limiting (slowapi): decorator-based, shared limiter + 429 handler.
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, login_rate_limit_handler)
+    # Security headers (audit finding 4): nosniff/referrer-policy always,
+    # X-Frame-Options DENY outside the iframe embed, Report-Only CSP on HTML.
+    app.add_middleware(SecurityHeadersMiddleware)
     app.state.scheduler = None  # set by lifespan; dash reschedules it on /ajustes saves
     app.include_router(auth_router)
+    app.include_router(security_router)
     app.include_router(dash_public_router)
     app.include_router(dash_router)
     app.include_router(dash_api_router)
