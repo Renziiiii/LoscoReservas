@@ -962,7 +962,7 @@ test.describe("LoscoTask — panel de Tareas", () => {
     await expect(tarea(page, "101")).toBeVisible();
   });
 
-  test("S30: el encabezado de Período queda centrado y el label en mayúsculas", async ({
+  test("S30: el encabezado de Período queda pegado a la izquierda, centrado vertical", async ({
     page,
   }) => {
     await openTareas(page, "cuqui", {
@@ -980,9 +980,18 @@ test.describe("LoscoTask — panel de Tareas", () => {
       },
     });
 
-    // Mismo encabezado que Reservas: label uppercase + fecha centrada.
+    // Mismo encabezado que Reservas: label uppercase, fecha pegada a la
+    // izquierda y centrada verticalmente en el espacio libre.
     const rango = page.getByTestId("rango-semana");
-    expect(await rango.evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
+    expect(await rango.evaluate((el) => getComputedStyle(el).textAlign)).toBe("start");
+    const estilo = await rango
+      .locator("..")
+      .evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { display: s.display, justify: s.justifyContent };
+      });
+    expect(estilo.display).toBe("flex");
+    expect(estilo.justify).toBe("center");
     const label = page.getByRole("heading", { name: "Período" });
     expect(await label.evaluate((el) => getComputedStyle(el).textTransform)).toBe("uppercase");
   });

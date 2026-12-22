@@ -319,7 +319,9 @@ verticales de 1px). Esquinas rectas: la convención del dashboard. -->
         ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="h-3.5 w-3.5"><path d="M9 5l7 7-7 7" /></svg></button>
       </div>
     </div>
-    <div class="text-center">
+    <!-- El bloque de fecha queda pegado a la izquierda y centrado en el
+    espacio vertical libre de la tarjeta (como lo ven los otros KPI). -->
+    <div class="flex flex-1 flex-col justify-center">
       <p class="text-3xl text-fg" data-testid="dia-semana">{diaSemana}</p>
       <p class="mt-1 text-sm text-muted" data-testid="fecha-larga">{fechaLarga}</p>
     </div>

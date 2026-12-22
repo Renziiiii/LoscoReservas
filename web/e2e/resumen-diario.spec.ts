@@ -191,15 +191,24 @@ test.describe("Resumen Diario", () => {
     await expect(page.getByRole("tab", { name: "Mes" })).toHaveAttribute("aria-selected", "false");
   });
 
-  test("Fecha de servicio: «Hoy» entre flechas y bloque de fecha centrado", async ({ page }) => {
+  test("Fecha de servicio: «Hoy» entre flechas y bloque de fecha centrado vertical", async ({ page }) => {
     await mockDashboardApi(page);
     await page.goto("/static/calendar/index.html");
 
-    // El bloque Martes + fecha larga queda centrado en la tarjeta.
+    // El bloque Martes + fecha larga queda pegado a la izquierda pero
+    // centrado verticalmente en el espacio libre de la tarjeta.
     const dia = page.getByTestId("dia-semana");
     const fechaLarga = page.getByTestId("fecha-larga");
-    expect(await dia.evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
-    expect(await fechaLarga.evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
+    expect(await dia.evaluate((el) => getComputedStyle(el).textAlign)).toBe("start");
+    expect(await fechaLarga.evaluate((el) => getComputedStyle(el).textAlign)).toBe("start");
+    const estilo = await dia
+      .locator("..")
+      .evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { display: s.display, justify: s.justifyContent };
+      });
+    expect(estilo.display).toBe("flex");
+    expect(estilo.justify).toBe("center");
 
     // Como en Tareas: «Hoy» entre las flechas vuelve al día actual.
     await page.getByRole("button", { name: "Día anterior" }).click();

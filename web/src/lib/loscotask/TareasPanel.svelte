@@ -773,7 +773,7 @@
     <section class="border border-line bg-surface">
       <div class="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:divide-x md:divide-y-0">
         <!-- Período -->
-        <div class="p-6">
+        <div class="flex flex-col p-6">
           <!-- S30: misma anatomía que ResumenDiario — label arriba a la
           izquierda con las flechas a la derecha, y el bloque de fecha
           centrado debajo. -->
@@ -812,8 +812,10 @@
             </div>
           </div>
           <!-- L12: mismas clases que el "Viernes" de ResumenDiario
-          (text-3xl + fecha text-sm) para que ambos paneles coincidan. -->
-          <div class="mt-5 text-center">
+          (text-3xl + fecha text-sm) para que ambos paneles coincidan.
+          S30: pegado a la izquierda, centrado en el espacio vertical libre
+          del cuadrante (el cuadrante derecho manda la altura de la fila). -->
+          <div class="flex flex-1 flex-col justify-center">
             <p class="text-3xl text-fg">{tituloPeriodo}</p>
             <p data-testid="rango-semana" class="mt-1 text-sm text-muted">{subtituloPeriodo}</p>
           </div>
